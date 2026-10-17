@@ -87,7 +87,9 @@ class AbuseMiddleware:
         outcome = "allowed"
         retry = 0
         if not exempt and path.startswith("/api/"):
-            store = AbuseStore(scope["app"].state.redis, self.config)
+            store = getattr(scope["app"].state, "abuse_store", None) or AbuseStore(
+                scope["app"].state.redis, self.config
+            )
             try:
                 async with asyncio.timeout(0.5):
                     retry = await store.check(ip, path.rstrip("/") in AUTH_PATHS)

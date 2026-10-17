@@ -106,8 +106,10 @@ def create_app(
 
     app.add_middleware(ConfigurationBodyLimit)
     app.state.config = config
+    from aegis_api.abuse_routes import router as abuse_router
     from aegis_api.administration import router as admin_router
 
+    app.include_router(abuse_router)
     app.include_router(admin_router)
     app.include_router(auth_router)
     app.include_router(organization_router)

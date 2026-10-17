@@ -31,6 +31,15 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
+      AEGIS_TRUSTED_PROXY_CIDRS: ${AEGIS_TRUSTED_PROXY_CIDRS:-[]}
+      AEGIS_ABUSE_ALLOWLIST: ${AEGIS_ABUSE_ALLOWLIST:-[]}
+      AEGIS_ABUSE_AUTH_LIMIT: ${AEGIS_ABUSE_AUTH_LIMIT:-10}
+      AEGIS_ABUSE_GENERAL_LIMIT: ${AEGIS_ABUSE_GENERAL_LIMIT:-50}
+      AEGIS_ABUSE_BLOCK_TTL: ${AEGIS_ABUSE_BLOCK_TTL:-300}
+      AEGIS_ABUSE_INTERNAL_SECRET: ${AEGIS_ABUSE_INTERNAL_SECRET:-}
+      AEGIS_ABUSE_ADMIN_ORGANIZATION_ID: ${AEGIS_ABUSE_ADMIN_ORGANIZATION_ID:-}
+      AEGIS_ABUSE_INTERNAL_BIND_HOST: api-internal
+      AEGIS_ABUSE_INTERNAL_CIDRS: '["${AEGIS_OBSERVABILITY_SUBNET:-172.29.91.0/24}"]'
       AEGIS_PROFILE: ${AEGIS_PROFILE:-dev}
       AEGIS_DEMO_MODE: ${AEGIS_DEMO_MODE:-false}
       AEGIS_SCANNER_PROVIDER: ${AEGIS_SCANNER_PROVIDER:-none}
@@ -76,7 +85,12 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-    networks: [frontend, database, api_broker]
+    networks:
+      frontend: {}
+      database: {}
+      api_broker: {}
+      observability:
+        aliases: [api-internal]
     healthcheck:
       test:
         [
@@ -207,6 +221,9 @@ volumes:
 networks:
   observability:
     internal: true
+    ipam:
+      config:
+        - subnet: ${AEGIS_OBSERVABILITY_SUBNET:-172.29.91.0/24}
   frontend:
   database:
     internal: true

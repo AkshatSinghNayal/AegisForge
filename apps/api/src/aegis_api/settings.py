@@ -53,6 +53,28 @@ class Settings(WorkerSettings):
     abuse_internal_port: int = Field(default=8001, ge=1024, le=65535)
     abuse_internal_secret: SecretStr = SecretStr("")
     abuse_admin_organization_id: str = ""
+    abuse_internal_bind_host: str = ""
+
+    @field_validator("abuse_admin_organization_id")
+    @classmethod
+    def valid_operator_org(cls, value: str) -> str:
+        from uuid import UUID
+
+        return str(UUID(value)) if value else ""
+
+    @field_validator("abuse_internal_secret")
+    @classmethod
+    def strong_abuse_secret(cls, value: SecretStr) -> SecretStr:
+        if value.get_secret_value() and len(value.get_secret_value()) < 32:
+            raise ValueError("Internal secret must have at least 32 characters")
+        return value
+
+    @field_validator("abuse_internal_port")
+    @classmethod
+    def separate_port(cls, value: int) -> int:
+        if value == 8000:
+            raise ValueError("Internal port must differ from public API port")
+        return value
 
     trusted_proxy_cidrs: list[str] = Field(default_factory=list)
 

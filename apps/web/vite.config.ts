@@ -14,7 +14,24 @@ const csp = nginx.match(
 if (!csp) throw new Error('Production CSP missing');
 export default defineConfig({
   preview: { headers: { 'Content-Security-Policy': csp } },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'deny-internal-endpoints',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const path = (req.url ?? '').split('?')[0];
+          if (path === '/metrics' || path.startsWith('/internal/')) {
+            res.statusCode = 404;
+            res.end();
+            return;
+          }
+          next();
+        });
+      },
+    },
+  ],
   envDir: '../..',
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
