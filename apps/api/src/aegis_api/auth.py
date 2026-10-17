@@ -159,7 +159,12 @@ async def rate_limit(request: Request, db: AsyncSession, identity: str = "") -> 
         if int(count) > request.app.state.config.auth_rate_limit:
             audit(db, request, "authentication.rate_limited")
             await db.commit()
-            raise APIError(429, "rate_limited", "Too many attempts. Try again later.")
+            raise APIError(
+                429,
+                "rate_limited",
+                "Too many attempts. Try again later.",
+                retry_after=max(1, int(await request.app.state.redis.ttl(key))),
+            )
 
 
 async def csrf(request: Request, db: DB) -> None:

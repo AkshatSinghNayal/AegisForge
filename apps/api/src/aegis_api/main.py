@@ -198,6 +198,10 @@ def create_app(
             return Health(status="unavailable")
         return Health(status="ready")
 
+    from aegis_api.abuse_middleware import AbuseMetrics, AbuseMiddleware
+
+    app.state.abuse_metrics = AbuseMetrics()
+    app.add_middleware(AbuseMiddleware, config=config, metrics=app.state.abuse_metrics)
     from aegis_api.security_headers import SecurityHeaders
 
     app.add_middleware(SecurityHeaders, secure=config.profile == "prod")

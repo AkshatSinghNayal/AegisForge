@@ -45,9 +45,18 @@ class WorkerSettings(BaseSettings):
 
 
 class Settings(WorkerSettings):
+    abuse_auth_limit: int = Field(default=10, ge=1, le=100000)
+    abuse_general_limit: int = Field(default=50, ge=1, le=100000)
+    abuse_block_ttl: int = Field(default=300, ge=1, le=3600)
+    abuse_allowlist: list[str] = Field(default_factory=list)
+    abuse_internal_cidrs: list[str] = Field(default_factory=list)
+    abuse_internal_port: int = Field(default=8001, ge=1024, le=65535)
+    abuse_internal_secret: SecretStr = SecretStr("")
+    abuse_admin_organization_id: str = ""
+
     trusted_proxy_cidrs: list[str] = Field(default_factory=list)
 
-    @field_validator("trusted_proxy_cidrs")
+    @field_validator("trusted_proxy_cidrs", "abuse_allowlist", "abuse_internal_cidrs")
     @classmethod
     def valid_proxy_cidrs(cls, values: list[str]) -> list[str]:
         from ipaddress import ip_network

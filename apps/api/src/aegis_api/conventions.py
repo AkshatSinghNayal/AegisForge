@@ -41,8 +41,11 @@ class ErrorResponse(Schema):
 
 
 class APIError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(
+        self, status: int, code: str, message: str, retry_after: int = 60
+    ) -> None:
         self.status, self.code, self.message = status, code, message
+        self.retry_after = max(1, retry_after)
 
 
 def error_response(
@@ -60,7 +63,10 @@ def error_response(
 
 
 async def api_error_handler(request: Request, exc: APIError) -> JSONResponse:
-    return error_response(exc.status, exc.code, exc.message)
+    response = error_response(exc.status, exc.code, exc.message)
+    if exc.status == 429:
+        response.headers["Retry-After"] = str(exc.retry_after)
+    return response
 
 
 async def http_error_handler(request: Request, exc: HTTPException) -> JSONResponse:
