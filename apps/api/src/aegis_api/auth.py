@@ -144,7 +144,9 @@ def audit(
 
 async def rate_limit(request: Request, db: AsyncSession, identity: str = "") -> None:
     # Atomic fixed window, shared by all API processes. Never trust forwarded IPs.
-    ip = request.client.host if request.client else "unknown"
+    from aegis_api.client_ip import resolve_client_ip
+
+    ip = resolve_client_ip(request.scope, request.app.state.config.trusted_proxy_cidrs)
     keys = ["auth:ip:" + digest(ip)]
     if identity:
         keys.append("auth:identity:" + digest(identity))

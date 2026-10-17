@@ -143,10 +143,11 @@ def create_app(
         request_id = str(uuid4())
         token = correlation_id.set(request_id)
         from aegis_api.audit import source_ip
+        from aegis_api.client_ip import resolve_client_ip
 
         ip_token = source_ip.set(
-            request.client.host
-            if config.audit_source_ip_enabled and request.client
+            resolve_client_ip(request.scope, config.trusted_proxy_cidrs)
+            if config.audit_source_ip_enabled
             else None
         )
         try:

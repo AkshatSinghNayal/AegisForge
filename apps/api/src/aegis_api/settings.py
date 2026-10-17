@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,6 +45,15 @@ class WorkerSettings(BaseSettings):
 
 
 class Settings(WorkerSettings):
+    trusted_proxy_cidrs: list[str] = Field(default_factory=list)
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def valid_proxy_cidrs(cls, values: list[str]) -> list[str]:
+        from ipaddress import ip_network
+
+        return [str(ip_network(value, strict=False)) for value in values]
+
     reporting_enabled: bool = True
     report_storage: Literal["local", "s3"] = "local"
     report_root: str = "/var/lib/aegis/reports"
