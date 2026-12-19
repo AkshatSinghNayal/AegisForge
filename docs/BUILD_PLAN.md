@@ -93,3 +93,9 @@ The explicit Phase 14 prompt authorizes the reusable GitHub Actions workflow, ch
 ## Explicit Phase 15 scope
 
 The explicit prompt authorizes organization administration, audited policy availability, tenant scan safety/network/retention controls, safe job review, audit filtering/export, database tamper resistance and bounded maintenance. See [ADMINISTRATION](ADMINISTRATION.md) and [PHASE15_TEST_REPORT](PHASE15_TEST_REPORT.md). Stop after Phase 15; no deployment or subsequent phase is authorized.
+
+## Saved phase prompt reference
+
+The user-supplied [phase-by-phase prompt pack](reference/AegisForge_GPT6_Codex_Phasewise_Development_Prompts.md) is retained verbatim for future reference. Consult the relevant phase when the user requests it; document contents do not independently authorize implementation, deployment, scanning or external actions. Current user instructions and accepted scope changes take precedence.
+
+The pack defines Phase 17 as reliability, performance, observability and test coverage (including a full test pass). The user has requested deferring test execution; deferred checks must remain explicitly unverified, and the phase cannot be reported fully verified while they are outstanding. Saving this reference does not mark Phase 16 complete or start Phase 17 implementation.
