@@ -18,6 +18,7 @@ from aegis_api.auth_models import MailDelivery
 from aegis_api.conventions import APIError
 from aegis_api.db.enums import RecordState
 from aegis_api.db.models import Organization
+from aegis_api.resilience import CircuitOpen
 from aegis_api.settings import Settings
 
 
@@ -151,7 +152,13 @@ async def deliver_one(db: AsyncSession, config: Settings) -> bool:
             return True
     row.attempts += 1
     try:
-        await asyncio.to_thread(send, config, data.email, row.purpose, data.token)
+        from aegis_api.resilience import circuits
+
+        with circuits.guard("email"):
+            await asyncio.to_thread(send, config, data.email, row.purpose, data.token)
+    except CircuitOpen as error:
+        row.attempts -= 1
+        row.retry_at = utcnow() + timedelta(seconds=error.retry_after)
     except (OSError, smtplib.SMTPException):
         if row.attempts >= 3:
             row.status, row.payload_ciphertext = "failed", None
@@ -163,18 +170,22 @@ async def deliver_one(db: AsyncSession, config: Settings) -> bool:
 
 
 async def coordinate(
-    sessions: async_sessionmaker[AsyncSession], config: Settings
+    sessions: async_sessionmaker[AsyncSession],
+    config: Settings,
+    stop: asyncio.Event | None = None,
 ) -> None:
-    while True:
+    from aegis_api.lifecycle import pause
+
+    while stop is None or not stop.is_set():
         try:
             async with sessions() as db, db.begin():
                 found = await deliver_one(db, config)
             if not found:
-                await asyncio.sleep(1)
+                await pause(stop, 1)
         except asyncio.CancelledError:
             raise
         except Exception:
             logging.getLogger("aegis.identity_mail").error(
                 "Identity mail worker unavailable"
             )
-            await asyncio.sleep(5)
+            await pause(stop, 5)

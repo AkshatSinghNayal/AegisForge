@@ -23,6 +23,7 @@ const apiProxy: ProxyOptions = {
   },
 };
 export default defineConfig({
+  build: { manifest: true },
   preview: { headers: { 'Content-Security-Policy': csp } },
   plugins: [
     react(),

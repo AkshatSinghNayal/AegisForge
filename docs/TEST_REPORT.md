@@ -1,3 +1,46 @@
+# Phase 17 implementation checkpoint — 2026-12-20
+
+**IN PROGRESS — test execution explicitly deferred by the user.** Static checks and production package/asset builds below ran; no application test suite or live Phase 17 exercise ran. This is not PASS, a security clearance or production readiness. The Phase 16 report and its open image release gate are retained below.
+
+Scope: [Phase 17 operations/reliability contract](PHASE17_OBSERVABILITY.md), bounded internal metrics and collection, dashboards/rules, worker heartbeat/correlation/visibility timeout, provider circuits, graceful coordinator draining, report capture/streaming budgets, batched feedback lookup and lazy workspace panels. No new dependencies, schema migration, cloud deployment, external delivery or target scan.
+
+## Executed static/build checks
+
+Environment: Linux, Python **3.12.16** from `apps/api/.venv`, Node **24.24.0** at `/home/akshat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin`, available pnpm **11.25.0**, uv **0.13.9**. The repository still declares pnpm 11.19.0; no package/lock resolution was changed. Frontend commands used the Node path prefix. Application dependencies were already installed.
+
+| Actual command/check                                                                                     | Result                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/.venv/bin/ruff check apps/api`                                                                 | Passed, including authored tests; this is linting, not test execution.                                                                                                                                                |
+| `apps/api/.venv/bin/ruff format --check apps/api`                                                        | Passed, 121 files already formatted.                                                                                                                                                                                  |
+| `apps/api/.venv/bin/mypy --config-file apps/api/pyproject.toml apps/api/src`                             | Passed, 68 source files.                                                                                                                                                                                              |
+| `apps/api/.venv/bin/python -m aegis_api.schema_docs` followed by `--check`                               | Generated current docs and passed parity; the report snapshot schema adds its evidence-count budget. No database connection is used.                                                                                  |
+| `pnpm --filter @aegisforge/web typecheck`                                                                | Passed strict TypeScript, including the extended browser-test source.                                                                                                                                                 |
+| `pnpm --filter @aegisforge/web lint`                                                                     | Passed ESLint.                                                                                                                                                                                                        |
+| `pnpm --filter @aegisforge/web build`                                                                    | Passed TypeScript/Vite/SEO asset build; 200 modules transformed. Workspace panels have separate emitted chunks.                                                                                                       |
+| `node scripts/bundle-budget.mjs apps/web/dist`                                                           | Passed: **113,692 initial gzip bytes**, **225,066 total JS/CSS gzip bytes**; limits 256,000 / 1,536,000 bytes. Workspace JS: 15,976 raw / 4,919 gzip bytes. Local measurement JSON: `/tmp/aegis-phase17-bundle.json`. |
+| `UV_CACHE_DIR=/tmp/aegis-phase17-uv-cache uv build --project apps/api --out-dir /tmp/aegis-phase17-dist` | Passed API sdist and wheel. No test execution.                                                                                                                                                                        |
+| Prettier on changed supported frontend/script/JSON/YAML/Markdown files                                   | Formatted and checked before commit. `.env.example` and Makefile are not supported standalone Prettier inputs.                                                                                                        |
+| Python YAML/JSON parsing of changed Compose, Prometheus and Grafana configuration                        | Parsed five YAML documents and a 14-panel dashboard JSON. This is syntax inspection, not Compose topology validation, PromQL evaluation or a Grafana runtime pass.                                                    |
+| `git diff --check`                                                                                       | Passed.                                                                                                                                                                                                               |
+
+Initial lint/type passes caught overlong new lines, float counter typing and a nullable report digest and the deliberately throwing frontend fixture's return type; fixed before the passing checks. An offline API build failed because the temporary build cache lacked Hatchling; the network-enabled package build then succeeded. An initial Prettier invocation incorrectly included `.env.example` and Makefile and rejected those unsupported inputs; supported files were subsequently formatted. None of these failed attempts is counted as a passing test.
+
+## Authored coverage — not executed
+
+`test_phase17.py` contains **14 test functions**, including a parametrized checksum/size case. `test_phase17_integration.py` contains **3 test functions**. These source counts were obtained by AST inspection, not pytest collection or execution. Cases cover circuit recovery/isolation/bounds/probe cancellation, metrics redaction/cardinality/errors/SSE, UUID logging, verified streaming and cancellation cleanup, graceful shutdown, dependency outage, SQL aggregate privacy, bounded tenant-scoped feedback lookup and report-budget refusal. Existing dashboard journeys for **owner, developer and viewer** now hold the dashboard JS chunk to verify that the workspace shell/loading fallback stays visible.
+
+`PanelBoundary.test.tsx` adds **2 unrun frontend component cases** for a failed panel keeping navigation visible, withholding the exception text, invoking the real reload action, and recovering after navigation remount.
+
+## Deferred checks and acceptance limits
+
+All backend/frontend unit/component/integration suites; all Playwright E2E journeys; security abuse and live internal/public-boundary checks; isolated ZAP scanner contracts/lab; Redis/PostgreSQL/API/worker restart and crash recovery; SIGTERM/stream-disconnect behavior; migration from an empty disposable database; Docker runtime image builds and vulnerability/secret scans; promtool rule validation/evaluation and Grafana dashboard rendering; query-plan/load profiling; real Core Web Vitals; 390/768/1280/1440px visual/accessibility checks; and live Gemini/S3/SMTP/Slack/GitHub interoperability are **NOT RUN in this phase**. Earlier phases' results do not validate these changes. No tests were silently skipped by a runner: they were not invoked, at the user's instruction.
+
+No speculative database index is claimed justified. No actual OpenTelemetry span/exporter or CloudWatch delivery is implemented; UUID log correlation is the current boundary. Resource metrics cover the API process, not all hosts or ZAP containers. Provider circuits are process-local, delivery remains at least once, snapshots have a 24-hour history window, and performance ceilings are initial engineering budgets rather than a measured SLO. See the operations contract for retry, retention, isolation and recovery details.
+
+Phase 16's abuse-control acceptance/docs and failing container-image gate remain open. **Do not mark Phase 17 fully accepted or production-ready until the deferred checks are authorized and pass.** No Phase 18 work or Render/Vercel/AWS deployment was started. Volumes and existing local secrets were preserved.
+
+---
+
 # Phase 16 strict review — 2026-10-11
 
 **FAIL — not safe to declare Phase 16 passed or proceed under a clean-security claim.** Application blockers found during review were fixed, but the runtime/container gate remains red. No subsequent phase or deployment was started. This report supersedes the initial Phase 16 verification where noted; historical reports below are retained.

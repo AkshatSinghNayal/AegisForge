@@ -27,10 +27,17 @@ services:
       timeout: 5s
       retries: 5
   api:
+    stop_grace_period: 150s
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
+      AEGIS_TELEMETRY_ENABLED: ${AEGIS_TELEMETRY_ENABLED:-true}
+      AEGIS_TELEMETRY_INTERVAL_SECONDS: ${AEGIS_TELEMETRY_INTERVAL_SECONDS:-30}
+      AEGIS_SHUTDOWN_GRACE_SECONDS: ${AEGIS_SHUTDOWN_GRACE_SECONDS:-30}
+      AEGIS_PROVIDER_CIRCUIT_FAILURES: ${AEGIS_PROVIDER_CIRCUIT_FAILURES:-5}
+      AEGIS_PROVIDER_CIRCUIT_SECONDS: ${AEGIS_PROVIDER_CIRCUIT_SECONDS:-30}
+      AEGIS_REPORT_MAX_DOWNLOAD_BYTES: ${AEGIS_REPORT_MAX_DOWNLOAD_BYTES:-67108864}
       AEGIS_TRUSTED_PROXY_CIDRS: ${AEGIS_TRUSTED_PROXY_CIDRS:-[]}
       AEGIS_ABUSE_ALLOWLIST: ${AEGIS_ABUSE_ALLOWLIST:-[]}
       AEGIS_ABUSE_AUTH_LIMIT: ${AEGIS_ABUSE_AUTH_LIMIT:-10}
@@ -105,6 +112,7 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
   worker:
+    stop_grace_period: 60s
     build:
       context: .
       dockerfile: apps/api/Dockerfile.worker
@@ -171,6 +179,7 @@ services:
       ]
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     networks: [observability]
     healthcheck:
@@ -184,6 +193,8 @@ services:
     image: grafana/grafana:13.2.3@sha256:b28bae15e219c998fb0e0424ed724930cc61b1f61fb404d47c862f9a23f9e572
     volumes:
       - ./infra/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./infra/grafana/provisioning/dashboards/aegis.yml:/etc/grafana/provisioning/dashboards/aegis.yml:ro
+      - ./infra/grafana/aegisforge-operations.json:/etc/grafana/dashboards/aegisforge-operations.json:ro
       - grafana_data:/var/lib/grafana
     depends_on:
       prometheus: { condition: service_healthy }

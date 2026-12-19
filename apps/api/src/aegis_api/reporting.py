@@ -6,17 +6,20 @@ import hmac
 import io
 import json
 import os
+import tempfile
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, BinaryIO, Literal
 from uuid import UUID, uuid4
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.responses import Response
+from starlette.background import BackgroundTask
+from starlette.responses import Response, StreamingResponse
 
 from aegis_api.auth import DB, Payload, csrf, now
 from aegis_api.conventions import APIError
@@ -39,6 +42,8 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
 GENERATOR: Literal["report-v1"] = "report-v1"
+MAX_REPORT_OCCURRENCES = 20000
+MAX_REPORT_ANALYSES = 100000
 NOTICE = (
     "Redacted: credentials, headers, cookies, response bodies and free-form "
     "scanner text are excluded. Evidence references require authorization "
@@ -79,7 +84,7 @@ class Snapshot(BaseModel):
     finished_at: datetime | None
     captured_at: datetime
     severity_summary: dict[Severity, int]
-    evidence: list[Evidence]
+    evidence: list[Evidence] = Field(max_length=MAX_REPORT_OCCURRENCES)
     policy_result: Literal["pass", "warn", "fail", "incomplete"]
     limitations: list[str]
     redaction_notice: str = NOTICE
@@ -145,16 +150,31 @@ async def capture(db: AsyncSession, scan: Scan) -> Snapshot:
                 FindingOccurrence.scan_id == scan.id,
             )
             .order_by(FindingOccurrence.id)
+            .limit(MAX_REPORT_OCCURRENCES + 1)
         )
     ).all()
+    if len(occurrences) > MAX_REPORT_OCCURRENCES:
+        raise APIError(
+            413, "report_too_large", "Report evidence exceeds snapshot budget."
+        )
     analyses = (
         await db.execute(
-            select(AIAnalysis.occurrence_id, AIAnalysis.id).where(
+            select(AIAnalysis.occurrence_id, AIAnalysis.id)
+            .where(
                 AIAnalysis.organization_id == scan.organization_id,
                 AIAnalysis.occurrence_id.in_([o.id for o in occurrences]),
             )
+            .order_by(AIAnalysis.id)
+            .limit(MAX_REPORT_ANALYSES + 1)
         )
     ).all()
+    if len(analyses) > MAX_REPORT_ANALYSES:
+        raise APIError(
+            413, "report_too_large", "Report analysis references exceed budget."
+        )
+    analysis_ids: dict[UUID, list[UUID]] = {}
+    for occurrence_id, analysis_id in analyses:
+        analysis_ids.setdefault(occurrence_id, []).append(analysis_id)
     versions = (
         await db.scalars(
             select(RawScanArtifact.scanner_version)
@@ -178,7 +198,7 @@ async def capture(db: AsyncSession, scan: Scan) -> Snapshot:
             occurrence_id=o.id,
             artifact_id=o.artifact_id,
             severity=o.observed_severity,
-            ai_analysis_ids=[a for occurrence, a in analyses if occurrence == o.id],
+            ai_analysis_ids=analysis_ids.get(o.id, []),
         )
         for o in occurrences
     ]
@@ -286,18 +306,23 @@ class ReportStore:
         )
 
     def write(self, key: str, content: bytes, content_type: str) -> None:
+        if len(content) > self.config.report_max_download_bytes:
+            raise ValueError("Report exceeds storage budget")
         if self.config.report_storage == "s3":
             if not self.config.report_bucket or not self.config.report_kms_key_id:
                 raise ValueError("S3 bucket and KMS key required")
-            self.s3().put_object(
-                Bucket=self.config.report_bucket,
-                Key=key,
-                Body=content,
-                ContentType=content_type,
-                ServerSideEncryption="aws:kms",
-                SSEKMSKeyId=self.config.report_kms_key_id,
-                IfNoneMatch="*",
-            )
+            from aegis_api.resilience import circuits
+
+            with circuits.guard("s3"):
+                self.s3().put_object(
+                    Bucket=self.config.report_bucket,
+                    Key=key,
+                    Body=content,
+                    ContentType=content_type,
+                    ServerSideEncryption="aws:kms",
+                    SSEKMSKeyId=self.config.report_kms_key_id,
+                    IfNoneMatch="*",
+                )
         else:
             path = self.path(key)
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -307,7 +332,10 @@ class ReportStore:
 
     def delete(self, key: str) -> None:
         if self.config.report_storage == "s3":
-            self.s3().delete_object(Bucket=self.config.report_bucket, Key=key)
+            from aegis_api.resilience import circuits
+
+            with circuits.guard("s3"):
+                self.s3().delete_object(Bucket=self.config.report_bucket, Key=key)
         else:
             self.path(key).unlink(missing_ok=True)
 
@@ -460,6 +488,52 @@ async def download(
     )
 
 
+def verified_download(path: Path, digest: str, maximum: int) -> BinaryIO:
+    """Verify into a private bounded disk snapshot before sending any response byte.
+
+    Reading the verified snapshot also prevents a later file replacement from
+    changing the bytes that passed the integrity check. TemporaryFile unlinks on
+    close, including validation failures and interrupted response streams.
+    """
+    snapshot = tempfile.TemporaryFile(mode="w+b")
+    try:
+        hasher, size = hashlib.sha256(), 0
+        with path.open("rb") as source:
+            while chunk := source.read(65536):
+                size += len(chunk)
+                if size > maximum:
+                    raise APIError(
+                        413, "report_too_large", "Report exceeds download budget."
+                    )
+                hasher.update(chunk)
+                snapshot.write(chunk)
+        if not hmac.compare_digest(hasher.hexdigest(), digest):
+            raise APIError(409, "checksum_mismatch", "Report integrity check failed.")
+        snapshot.seek(0)
+        return snapshot
+    except BaseException:
+        snapshot.close()
+        raise
+
+
+def download_chunks(snapshot: BinaryIO) -> Iterator[bytes]:
+    try:
+        while chunk := snapshot.read(65536):
+            yield chunk
+    finally:
+        snapshot.close()
+
+
+def close_cancelled_snapshot(task: asyncio.Task[BinaryIO]) -> None:
+    # A cancelled request cannot abandon a file produced by a still-running thread.
+    if task.cancelled():
+        return
+    try:
+        task.result().close()
+    except Exception:
+        pass  # Retrieve exceptions without logging file paths or storage details.
+
+
 @router.get("/{report_id}/content", response_class=Response)
 async def content(
     report_id: UUID,
@@ -494,14 +568,30 @@ async def content(
         or row.state != ReportState.COMPLETE
         or row.expires_at <= now()
         or not row.object_key
+        or not row.content_hash
     ):
         raise APIError(404, "not_found", "Report unavailable.")
-    data = await asyncio.to_thread(ReportStore(config).path(row.object_key).read_bytes)
-    if hashlib.sha256(data).hexdigest() != row.content_hash:
-        raise APIError(409, "checksum_mismatch", "Report integrity check failed.")
-    return Response(
-        data,
+    preparation = asyncio.create_task(
+        asyncio.to_thread(
+            verified_download,
+            ReportStore(config).path(row.object_key),
+            row.content_hash,
+            config.report_max_download_bytes,
+        )
+    )
+    try:
+        snapshot = await asyncio.shield(preparation)
+    except asyncio.CancelledError:
+        preparation.add_done_callback(close_cancelled_snapshot)
+        raise
+    except OSError:
+        raise APIError(
+            503, "report_unavailable", "Report storage unavailable."
+        ) from None
+    return StreamingResponse(
+        download_chunks(snapshot),
         media_type=row.content_type,
+        background=BackgroundTask(snapshot.close),
         headers={
             "Content-Disposition": (
                 f'attachment; filename="aegis-{row.id}.{row.format}"'

@@ -1,5 +1,8 @@
+import logging
+import time
+
 from celery import Celery
-from celery.signals import setup_logging
+from celery.signals import setup_logging, worker_ready, worker_shutdown
 
 from aegis_api.logging import configure_logging
 from aegis_api.settings import WorkerSettings
@@ -22,6 +25,22 @@ def configure_worker_logging(**kwargs: object) -> None:
 
 setup_logging.connect(configure_worker_logging, weak=False)
 
+
+def start_worker_telemetry(**kwargs: object) -> None:
+    from aegis_api.worker_telemetry import start
+
+    start(settings)
+
+
+def stop_worker_telemetry(**kwargs: object) -> None:
+    from aegis_api.worker_telemetry import close
+
+    close()
+
+
+worker_ready.connect(start_worker_telemetry, weak=False)
+worker_shutdown.connect(stop_worker_telemetry, weak=False)
+
 # This worker has broker access only: no database, API network, target URL or secret.
 # Redis admission is fail-closed. Locks outlive the hard task limit and are never
 # deleted by workers; duplicate deliveries cannot overlap or repeat a stage job.
@@ -34,13 +53,16 @@ app.conf.update(
     worker_prefetch_multiplier=1,
     task_time_limit=3700 if settings.scanner_provider == "zap" else 20,
     task_soft_time_limit=3650 if settings.scanner_provider == "zap" else 15,
-    broker_transport_options={"visibility_timeout": 60},
+    # Never redeliver a still-running 3700-second ZAP task after just one minute.
+    broker_transport_options={"visibility_timeout": 7200},
+    result_backend_transport_options={"visibility_timeout": 7200},
+    visibility_timeout=7200,
     broker_connection_timeout=2,
     task_publish_retry=False,
 )
 
 
-def execute_stage(payload: dict[str, object]) -> dict[str, object]:
+def _execute_stage(payload: dict[str, object]) -> dict[str, object]:
     from celery.exceptions import Ignore
     from redis import Redis
 
@@ -129,6 +151,45 @@ def execute_stage(payload: dict[str, object]) -> dict[str, object]:
                 lock_key,
                 str(request.job_id),
             )
+
+
+def execute_stage(payload: dict[str, object]) -> dict[str, object]:
+    from celery.exceptions import Ignore
+
+    from aegis_api.logging import (
+        correlation_id,
+        job_correlation_id,
+        safe_id,
+        scan_correlation_id,
+    )
+    from aegis_api.scanner import StageRequest
+    from aegis_api.worker_telemetry import record
+
+    request = StageRequest.model_validate(payload)
+    # These are opaque server-owned IDs, not a target URL or scanner payload.
+    scan_token = scan_correlation_id.set(str(request.scan_id))
+    job_token = job_correlation_id.set(str(request.job_id))
+    headers = (
+        getattr(app.current_task.request, "headers", None) if app.current_task else None
+    )
+    request_token = correlation_id.set(safe_id((headers or {}).get("aegis_request_id")))
+    started = time.monotonic()
+    outcome = "failure"
+    try:
+        result = _execute_stage(payload)
+        outcome = "ok" if result.get("status") == "ok" else "unavailable"
+        return result
+    except Ignore:
+        outcome = "duplicate"
+        raise
+    finally:
+        logging.getLogger("aegis.worker").info(
+            "", extra={"event": "worker_stage_" + outcome}
+        )
+        record(settings, request, outcome, started)
+        correlation_id.reset(request_token)
+        job_correlation_id.reset(job_token)
+        scan_correlation_id.reset(scan_token)
 
 
 app.task(name="aegis.scan_stage")(execute_stage)

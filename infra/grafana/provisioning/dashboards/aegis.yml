@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: AegisForge operations
+    orgId: 1
+    folder: AegisForge
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /etc/grafana/dashboards

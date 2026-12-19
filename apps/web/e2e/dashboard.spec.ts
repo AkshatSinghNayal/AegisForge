@@ -141,7 +141,25 @@ for (const role of ['owner', 'developer', 'viewer']) {
       }
       await route.fulfill({ json: body });
     });
-    await page.goto(`/app/dashboard?timezone=UTC&organization=${org}`);
+    let releaseDashboard: (() => void) | undefined;
+    const dashboardChunk = new Promise<void>((resolve) => {
+      releaseDashboard = resolve;
+    });
+    await page.route('**/assets/Dashboard-*.js', async (route) => {
+      await dashboardChunk;
+      await route.continue();
+    });
+    await page.goto(`/app/dashboard?timezone=UTC&organization=${org}`, {
+      waitUntil: 'domcontentloaded',
+    });
+    try {
+      await expect(page.getByText('Loading workspace panel…')).toBeVisible();
+      await expect(
+        page.getByRole('combobox', { name: 'Organization', exact: true }),
+      ).toBeVisible();
+    } finally {
+      releaseDashboard?.();
+    }
     await expect(
       page.getByRole('heading', { name: 'Dashboard', exact: true }),
     ).toBeVisible();

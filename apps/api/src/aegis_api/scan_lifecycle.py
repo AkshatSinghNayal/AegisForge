@@ -1,5 +1,6 @@
 """Closed state graph and append-only, code-only events. Call under a scan row lock."""
 
+import logging
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -126,6 +127,10 @@ def transition(
             scan.completeness = Completeness.NONE
             scan.failure_code = code
     event(db, scan, code)
+    # A transition attempt is not proof of commit; durable metrics use DB snapshots.
+    logging.getLogger("aegis.scans").info(
+        "", extra={"event": "scan_transition_attempt", "scan_id": str(scan.id)}
+    )
     scan.stage_attempt = 1
     if destination in TERMINAL and (destination != ScanState.COMPLETED or scan.is_demo):
         from aegis_api.policy_service import record_incomplete

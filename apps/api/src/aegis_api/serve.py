@@ -36,6 +36,7 @@ async def run() -> None:
                 proxy_headers=False,
                 forwarded_allow_ips="",
                 access_log=False,
+                timeout_graceful_shutdown=int(settings.shutdown_grace_seconds),
             )
         )
         for host, port in listeners

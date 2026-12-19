@@ -589,6 +589,7 @@
         "items": {
           "$ref": "#/$defs/Evidence"
         },
+        "maxItems": 20000,
         "title": "Evidence",
         "type": "array"
       },

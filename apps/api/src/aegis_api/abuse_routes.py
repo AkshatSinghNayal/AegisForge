@@ -115,6 +115,7 @@ async def metrics(request: Request, service: Store) -> PlainTextResponse:
         counters.redis_failure()
         current = "NaN"  # Unknown, never falsely report zero blocked addresses.
     return PlainTextResponse(
-        counters.render(counters.last_blocks_total, current),
+        counters.render(counters.last_blocks_total, current)
+        + request.app.state.telemetry.render(),
         media_type="text/plain; version=0.0.4; charset=utf-8",
     )

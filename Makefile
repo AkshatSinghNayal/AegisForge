@@ -54,6 +54,10 @@ build:
 	$(PNPM) --filter @aegisforge/web build
 	$(UV) build --project apps/api
 
+.PHONY: bundle-budget
+bundle-budget:
+	node scripts/bundle-budget.mjs apps/web/dist
+
 compose-config:
 	COMPOSE="$(COMPOSE)" python3 scripts/check_compose.py
 

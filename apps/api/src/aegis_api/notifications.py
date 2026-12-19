@@ -217,6 +217,20 @@ async def send(
     payload: NotificationPayload,
     delivery_id: UUID,
 ) -> None:
+    from aegis_api.resilience import circuits
+
+    # Endpoint failures cannot trip another tenant's webhook/Slack/GitHub circuit.
+    scope = "shared" if destination.kind == "email" else str(destination.id)
+    with circuits.guard(destination.kind, scope):
+        await _send(config, destination, payload, delivery_id)
+
+
+async def _send(
+    config: Settings,
+    destination: NotificationDestination,
+    payload: NotificationPayload,
+    delivery_id: UUID,
+) -> None:
     address, secret = unseal(config, destination)
     text = f"AegisForge: {payload.event}\n{payload.link}\n{payload.notice}"
     if destination.kind == "email":

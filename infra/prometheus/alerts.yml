@@ -1,0 +1,45 @@
+groups:
+  - name: aegisforge-operations
+    rules:
+      - alert: AegisApiMetricsUnavailable
+        expr: up{job="aegis-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Internal API metrics cannot be scraped
+      - alert: AegisRequiredDependencyUnavailable
+        expr: aegis_database_up == 0 or aegis_broker_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: PostgreSQL or Redis is unavailable to the telemetry collector
+      - alert: AegisTelemetryStale
+        expr: aegis_snapshot_age_seconds > 120
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: Operational snapshots are stale
+      - alert: AegisApiErrorRate
+        expr: sum(rate(aegis_http_requests_total{status_class="5xx"}[5m])) / clamp_min(sum(rate(aegis_http_requests_total[5m])), 0.01) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: API server errors exceed five percent
+      - alert: AegisQueueBacklog
+        expr: aegis_queue_depth > 100
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Scan queue backlog persists
+      - alert: AegisWorkerMissingWithBacklog
+        expr: (aegis_queue_depth{queue="celery"} > 0 and on(job,instance) aegis_workers_alive{kind="general"} == 0) or (aegis_queue_depth{queue="zap"} > 0 and on(job,instance) aegis_workers_alive{kind="zap"} == 0)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: A scan queue has work and no live matching worker
+      - alert: AegisNotificationDeadLetters
+        expr: aegis_records_window{family="notifications",state="dead_letter"} > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Notification deliveries need operator review

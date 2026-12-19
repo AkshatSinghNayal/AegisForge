@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import time
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -26,10 +27,13 @@ from aegis_api.db.models import (
     Scan,
     Target,
 )
+from aegis_api.lifecycle import pause
 from aegis_api.notifications import EventKind, NotificationPayload, send
 from aegis_api.policy_engine import Policy
 from aegis_api.reporting import ReportStore, Snapshot, render
+from aegis_api.resilience import CircuitOpen
 from aegis_api.settings import Settings
+from aegis_api.telemetry import runtime
 
 
 async def generate_one(db: AsyncSession, config: Settings) -> bool:
@@ -42,6 +46,7 @@ async def generate_one(db: AsyncSession, config: Settings) -> bool:
     )
     if row is None:
         return False
+    started = time.monotonic()
     try:
         if row.expires_at <= now():
             row.state = ReportState.EXPIRED
@@ -64,10 +69,19 @@ async def generate_one(db: AsyncSession, config: Settings) -> bool:
         row.content_type = content_type
         row.redaction_version = "classification-v1"
         row.state = ReportState.COMPLETE
+    except CircuitOpen:
+        # Keep the durable report pending until the provider may be probed again.
+        runtime.observe_operation("report", "deferred", time.monotonic() - started)
+        return False
     except Exception:
         row.state = ReportState.FAILED
         row.failure_code = "generation_failed"
     await sync_scan_status(db, row)
+    runtime.observe_operation(
+        "report",
+        "success" if row.state == ReportState.COMPLETE else "failure",
+        time.monotonic() - started,
+    )
     return True
 
 
@@ -413,6 +427,12 @@ async def deliver_one(db: AsyncSession, config: Settings) -> bool:
         row.state = NotificationState.SENT
         row.failure_code = None
         row.next_attempt_at = None
+    except CircuitOpen as error:
+        # An open circuit isn't another network attempt; preserve the retry budget.
+        row.attempts -= 1
+        row.state = NotificationState.FAILED
+        row.failure_code = "provider_circuit_open"
+        row.next_attempt_at = now() + timedelta(seconds=error.retry_after)
     except Exception:
         row.state = (
             NotificationState.DEAD_LETTER
@@ -457,20 +477,28 @@ async def expire_one(db: AsyncSession, config: Settings) -> None:
 
 
 async def coordinate(
-    sessions: async_sessionmaker[AsyncSession], config: Settings
+    sessions: async_sessionmaker[AsyncSession],
+    config: Settings,
+    stop: asyncio.Event | None = None,
 ) -> None:
-    while True:
+    while stop is None or not stop.is_set():
         try:
             async with sessions.begin() as db:
                 await generate_one(db, config)
+            if stop is not None and stop.is_set():
+                break
             async with sessions.begin() as db:
                 await fanout(db, config)
+            if stop is not None and stop.is_set():
+                break
             async with sessions.begin() as db:
                 await deliver_one(db, config)
+            if stop is not None and stop.is_set():
+                break
             async with sessions.begin() as db:
                 await expire_one(db, config)
         except Exception:
             logging.getLogger("aegis.reporting").error(
                 "", extra={"event": "report_jobs_unavailable"}
             )
-        await asyncio.sleep(2)
+        await pause(stop, 2)

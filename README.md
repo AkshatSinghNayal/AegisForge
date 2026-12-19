@@ -155,3 +155,9 @@ Phase 15 administration is available in the authenticated workspace: [operator s
 See [security review](docs/security/SECURITY_REVIEW.md) for abuse coverage, confirmed fixes, exact verification, remaining release blockers and safe-scanning rules. Run `make security-static security-audit test-security` with Node 24 and Chromium installed. High/critical image findings fail the new security workflow; SBOM generation is not a security certification.
 
 The Phase 16 strict review adds migration `0013` for encrypted identity-mail delivery. Keep `AEGIS_NOTIFICATION_ENCRYPTION_KEY` stable while jobs are pending. Auth requests enqueue mail; the API coordinator delivers it with verified STARTTLS, bounded retries and payload expiry. Inspect `mail_deliveries.status` for delivery failures; provider exceptions and tokens are never logged.
+
+## Phase 17 reliability and observability (acceptance pending)
+
+[Operational contract and deferred checks](docs/PHASE17_OBSERVABILITY.md) cover internal metrics/dashboards/alert rules, UUID scan/job correlation, worker heartbeats, provider circuit breakers, graceful coordinator draining, bounded verified report streaming, batched feedback queries and lazy workspace panels. New configuration is in `.env.example`. Build assets with `make build`, then measure them with `make bundle-budget`.
+
+The user explicitly deferred test execution. This is an implementation checkpoint, not a full test pass or production release. See [actual checks](docs/TEST_REPORT.md#phase-17-implementation-checkpoint--2026-12-20). Phase 16's container-image release gate remains unresolved. No Render/Vercel/AWS deployment or Phase 18 work is included.

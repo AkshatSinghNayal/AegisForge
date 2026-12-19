@@ -45,6 +45,12 @@ class WorkerSettings(BaseSettings):
 
 
 class Settings(WorkerSettings):
+    telemetry_enabled: bool = True
+    telemetry_interval_seconds: float = Field(default=30, ge=10, le=300)
+    shutdown_grace_seconds: float = Field(default=30, ge=1, le=60)
+    provider_circuit_failures: int = Field(default=5, ge=2, le=20)
+    provider_circuit_seconds: float = Field(default=30, ge=1, le=300)
+    report_max_download_bytes: int = Field(default=67108864, ge=1048576, le=536870912)
     abuse_auth_limit: int = Field(default=10, ge=1, le=100000)
     abuse_general_limit: int = Field(default=50, ge=1, le=100000)
     abuse_block_ttl: int = Field(default=300, ge=1, le=3600)

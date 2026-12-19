@@ -6,7 +6,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import aliased
 
 from aegis_api.ai import (
     PROMPT_VERSION,
@@ -100,25 +101,49 @@ async def versions(
             .limit(20)
         )
     ).all()
-    result = []
-    for row in rows:
+    feedback_by_analysis: dict[UUID, list[AIFeedback]] = {}
+    if rows:
+        # Two queries per page, with the existing 100-per-analysis bound preserved.
+        ranked = (
+            select(
+                AIFeedback,
+                func.row_number()
+                .over(
+                    partition_by=AIFeedback.analysis_id,
+                    order_by=(AIFeedback.created_at.desc(), AIFeedback.id.desc()),
+                )
+                .label("position"),
+            )
+            .where(
+                AIFeedback.organization_id == member.organization_id,
+                AIFeedback.analysis_id.in_([row.id for row in rows]),
+            )
+            .subquery()
+        )
+        feedback_row = aliased(AIFeedback, ranked)
         feedback = (
             await db.scalars(
-                select(AIFeedback)
+                select(feedback_row)
                 .where(
-                    AIFeedback.organization_id == member.organization_id,
-                    AIFeedback.analysis_id == row.id,
+                    ranked.c.position <= 100,
                 )
-                .order_by(AIFeedback.created_at.desc())
-                .limit(100)
+                .order_by(
+                    feedback_row.analysis_id,
+                    feedback_row.created_at.desc(),
+                    feedback_row.id.desc(),
+                )
             )
         ).all()
+        for item in feedback:
+            feedback_by_analysis.setdefault(item.analysis_id, []).append(item)
+    result = []
+    for row in rows:
         result.append(
             {
                 **view(row),
                 "feedback": [
                     {"id": str(f.id), "useful": f.useful, "note": f.note}
-                    for f in feedback
+                    for f in feedback_by_analysis.get(row.id, [])
                 ],
             }
         )

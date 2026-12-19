@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import uuid4
 
@@ -23,8 +23,10 @@ from aegis_api.conventions import (
 )
 from aegis_api.dependencies import DependencyProbe, InfrastructureProbe
 from aegis_api.findings import router as finding_router
+from aegis_api.lifecycle import drain
 from aegis_api.logging import configure_logging, correlation_id
 from aegis_api.settings import Settings, get_settings
+from aegis_api.telemetry import HTTPMetrics, runtime
 from aegis_api.workspace import router as workspace_router
 
 
@@ -47,43 +49,53 @@ def create_app(
 
     config = settings or get_settings()
     configure_logging(config.log_level)
+    from aegis_api.resilience import circuits
+
+    circuits.threshold = config.provider_circuit_failures
+    circuits.cooldown = config.provider_circuit_seconds
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        stop = asyncio.Event()
         app.state.engine, app.state.sessions = database(config)
         app.state.redis = Redis.from_url(config.redis_url.get_secret_value())
         app.state.probe = probe if probe is not None else InfrastructureProbe(config)
         coordinator = (
-            asyncio.create_task(coordinate(app.state.sessions, config))
+            asyncio.create_task(coordinate(app.state.sessions, config, stop))
             if config.scan_coordinator_enabled
             else None
         )
         from aegis_api.report_jobs import coordinate as report_coordinate
 
         report_jobs = (
-            asyncio.create_task(report_coordinate(app.state.sessions, config))
+            asyncio.create_task(report_coordinate(app.state.sessions, config, stop))
             if config.reporting_enabled
             else None
         )
         from aegis_api.identity_mail import coordinate as mail_coordinate
 
         # Cleanup still runs if SMTP is disabled after jobs were enqueued.
-        mail_jobs = asyncio.create_task(mail_coordinate(app.state.sessions, config))
+        mail_jobs = asyncio.create_task(
+            mail_coordinate(app.state.sessions, config, stop)
+        )
+        from aegis_api.operational_metrics import collect
+
+        telemetry_job = (
+            asyncio.create_task(
+                collect(app.state.sessions, app.state.redis, config, stop)
+            )
+            if config.telemetry_enabled
+            else None
+        )
         try:
             yield
         finally:
-            if mail_jobs:
-                mail_jobs.cancel()
-                with suppress(asyncio.CancelledError):
-                    await mail_jobs
-            if report_jobs:
-                report_jobs.cancel()
-                with suppress(asyncio.CancelledError):
-                    await report_jobs
-            if coordinator:
-                coordinator.cancel()
-                with suppress(asyncio.CancelledError):
-                    await coordinator
+            jobs = [
+                job
+                for job in (mail_jobs, report_jobs, coordinator, telemetry_job)
+                if job
+            ]
+            await drain(jobs, stop, config.shutdown_grace_seconds)
             await app.state.probe.close()
             await app.state.redis.aclose()
             await app.state.engine.dispose()
@@ -106,6 +118,7 @@ def create_app(
 
     app.add_middleware(ConfigurationBodyLimit)
     app.state.config = config
+    app.state.telemetry = runtime
     from aegis_api.abuse_routes import router as abuse_router
     from aegis_api.administration import router as admin_router
 
@@ -143,6 +156,7 @@ def create_app(
     ) -> Response:
         # Generate server-owned IDs; do not trust or log incoming header values.
         request_id = str(uuid4())
+        request.state.request_id = request_id
         token = correlation_id.set(request_id)
         from aegis_api.audit import source_ip
         from aegis_api.client_ip import resolve_client_ip
@@ -207,4 +221,5 @@ def create_app(
     from aegis_api.security_headers import SecurityHeaders
 
     app.add_middleware(SecurityHeaders, secure=config.profile == "prod")
+    app.add_middleware(HTTPMetrics, metrics=runtime)
     return app

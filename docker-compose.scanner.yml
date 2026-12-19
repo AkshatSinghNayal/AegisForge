@@ -6,6 +6,7 @@ services:
       AEGIS_SCANNER_PROVIDER: zap
       AEGIS_ZAP_DISPATCH_KEY: ${AEGIS_ZAP_DISPATCH_KEY:?Configure a dispatch Fernet key}
   scanner-worker:
+    stop_grace_period: 60s
     profiles: [scanner-runtime]
     image: aegisforge-scanner-worker:phase8
     build:

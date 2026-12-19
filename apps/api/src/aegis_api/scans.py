@@ -32,6 +32,7 @@ from aegis_api.db.models import (
 )
 from aegis_api.db.repository import TenantScope
 from aegis_api.db.service import CommandService
+from aegis_api.logging import correlation_id, safe_id
 from aegis_api.organizations import ADMIN, Member, membership, require
 from aegis_api.scan_lifecycle import TERMINAL, transition
 
@@ -401,7 +402,10 @@ async def submit_scan(
             mode=policy.mode,
             state=ScanState.DRAFT,
             initiator_id=member.id,
-            trigger_metadata=body.trigger.model_dump(),
+            trigger_metadata={
+                **body.trigger.model_dump(),
+                "request_id": safe_id(correlation_id.get()),
+            },
             snapshot_schema_version="scan-v1",
             config_snapshot={
                 "gate_policy_id": str(gate.id) if gate else None,

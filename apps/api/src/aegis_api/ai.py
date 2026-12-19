@@ -244,6 +244,12 @@ class GeminiAIProvider:
         self.key, self.model = key, model
 
     async def generate(self, prompt: str) -> str:
+        from aegis_api.resilience import circuits
+
+        with circuits.guard("gemini"):
+            return await self._generate(prompt)
+
+    async def _generate(self, prompt: str) -> str:
         from google import genai
         from google.genai import errors, types
 
@@ -324,12 +330,32 @@ def validate_output(raw: str, evidence_ids: set[str]) -> Guidance:
 async def enrich(
     provider: AIProvider, prompt: str, evidence_ids: set[str]
 ) -> tuple[Guidance | None, str | None]:
+    import time
+
+    from aegis_api.telemetry import runtime
+
+    started, outcome = time.monotonic(), "failure"
+    try:
+        result = await _enrich(provider, prompt, evidence_ids)
+        outcome = "success" if result[0] is not None else "degraded"
+        return result
+    finally:
+        runtime.observe_operation("enrichment", outcome, time.monotonic() - started)
+
+
+async def _enrich(
+    provider: AIProvider, prompt: str, evidence_ids: set[str]
+) -> tuple[Guidance | None, str | None]:
+    from aegis_api.resilience import CircuitOpen
+
     rate_wait = 0.0
     for attempt in range(3):
         try:
             async with asyncio.timeout(ATTEMPT_SECONDS):
                 raw = await provider.generate(prompt)
             return validate_output(raw, evidence_ids), None
+        except CircuitOpen:
+            return None, "provider_circuit_open"
         except ProviderRateLimit as error:
             if error.daily_quota:
                 return None, "provider_daily_quota_exhausted"

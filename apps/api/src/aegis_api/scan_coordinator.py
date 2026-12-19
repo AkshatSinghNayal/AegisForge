@@ -27,6 +27,8 @@ from aegis_api.db.enums import (
     ScanState,
 )
 from aegis_api.db.models import Organization, OrganizationMember, Scan, ScanEvent
+from aegis_api.lifecycle import pause
+from aegis_api.logging import correlation_id, safe_id
 from aegis_api.scan_lifecycle import PATH, SAFE_RETRY, TERMINAL, event, transition
 from aegis_api.scanner import StageRequest, StageResult
 from aegis_api.scans import ScanInput, validate
@@ -58,6 +60,10 @@ class Broker:
             args=[data],
             queue="zap" if payload.execution else "celery",
             task_id=str(payload.job_id),
+            headers={
+                "aegis_scan_id": str(payload.scan_id),
+                "aegis_request_id": correlation_id.get(),
+            },
             retry=False,
         )
 
@@ -125,6 +131,7 @@ class Job:
     publish: bool
     execution: SecretStr | None = None
     real: bool = False
+    request_id: str = "-"
 
 
 async def prepare(
@@ -176,11 +183,13 @@ async def prepare(
         scan.dispatched_at is None,
         execution,
         real,
+        safe_id((scan.trigger_metadata or {}).get("request_id")),
     )
 
 
 async def perform(job: Job, broker: Broker) -> tuple[str, Any]:
     """Bound transport latency; never run while holding database locks."""
+    token = correlation_id.set(job.request_id)
     try:
         if job.real:
             await asyncio.wait_for(asyncio.to_thread(broker.renew, job), timeout=3)
@@ -211,6 +220,8 @@ async def perform(job: Job, broker: Broker) -> tuple[str, Any]:
         return outcome
     except Exception:
         return "UNAVAILABLE", None
+    finally:
+        correlation_id.reset(token)
 
 
 async def finish(
@@ -343,7 +354,10 @@ async def finish(
 
 
 async def tick(
-    sessions: async_sessionmaker[AsyncSession], broker: Broker, config: Settings
+    sessions: async_sessionmaker[AsyncSession],
+    broker: Broker,
+    config: Settings,
+    stop: asyncio.Event | None = None,
 ) -> None:
     async with sessions() as db:
         candidates = list(
@@ -357,6 +371,8 @@ async def tick(
             ).all()
         )
     for organization_id, scan_id in candidates:
+        if stop is not None and stop.is_set():
+            break
         job = None
         async with sessions.begin() as db:
             org = await db.scalar(
@@ -401,18 +417,20 @@ async def tick(
 
 
 async def coordinate(
-    sessions: async_sessionmaker[AsyncSession], config: Settings
+    sessions: async_sessionmaker[AsyncSession],
+    config: Settings,
+    stop: asyncio.Event | None = None,
 ) -> None:
     broker = Broker(config)
     try:
-        while True:
+        while stop is None or not stop.is_set():
             try:
-                await tick(sessions, broker, config)
+                await tick(sessions, broker, config, stop)
             except Exception:
                 # Database outages roll back and retry; durable deadlines remain.
                 logging.getLogger("aegis.scans").error(
                     "", extra={"event": "scan_coordinator_unavailable"}
                 )
-            await asyncio.sleep(0.5)
+            await pause(stop, 0.5)
     finally:
         broker.app.close()
