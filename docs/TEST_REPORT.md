@@ -1,3 +1,104 @@
+# Phase 18 deployment configuration checkpoint — 2026-12-20
+
+**IN PROGRESS — application tests deferred; no production deployment or acceptance.** The user confirmed Render workspace **Programmer.Space** and platform-provided domains for the previously chosen Vercel/Render/private S3/separate scanner VM architecture. The Phase 16 image release gate remains unresolved; this phase did not rerun a vulnerability audit or clear it. Phase 17's deferred acceptance remains outstanding. No Phase 19 work began.
+
+Scope and operator instructions: [PRODUCTION_RUNBOOK](PRODUCTION_RUNBOOK.md). Prepared Render/Vercel profiles, Terraform/provider lock, optional scanner infrastructure and standalone Compose, authenticated edge identity, cloud URL/port mapping, explicit serialized migrations, encrypted immutable S3 artifact persistence and version-aware retention, deployment tests and disabled-by-default exact-commit approval-gated release CI. No application UI was changed.
+
+## Commands actually run
+
+All commands ran from the repository root. Shell PATH for Node checks included `/home/akshat/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin`. Tool installation/downloads and Docker/provider/Git access use approved escalation as needed; no ownership or permission workaround was used.
+
+| Command                                                                                                             | Actual result                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `make lint typecheck schema-check UV='uv --offline --cache-dir /tmp/aegis-phase18-uv-cache'`                        | PASS: full Prettier and frontend ESLint; backend Ruff/format (125 files); five deployment Python tools lint/format; existing local-scanner checks; frontend strict TS; mypy 71 source files; generated schema parity. No pytest/browser tests invoked. |
+| `apps/api/.venv/bin/python scripts/deployment/validate-profiles.py`                                                 | PASS: current official Render and Vercel JSON schemas; zero errors. Network reads only.                                                                                                                                                                |
+| `/tmp/aegis-phase18-terraform -chdir=infra/terraform fmt -check`                                                    | PASS. Terraform 1.17.3 archive SHA256 verified.                                                                                                                                                                                                        |
+| `/tmp/aegis-phase18-terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly -no-color` | PASS. AWS 6.75.0 provider installed with HashiCorp signature/checksums; provider lockfile retained. No remote state configured/accessed.                                                                                                               |
+| `/tmp/aegis-phase18-terraform -chdir=infra/terraform validate -no-color`                                            | PASS under escalation; local provider schema validation only. No AWS plan/apply.                                                                                                                                                                       |
+| `/tmp/aegis-phase18-render blueprints validate render.yaml --workspace tea-d33bpqumcj7s73a8f4kg --output json`      | BLOCKED: CLI requires `render login`; no CLI token was requested/retrieved. Connected account inspection is not CLI authentication. No semantic/workspace validation success claimed.                                                                  |
+| `/tmp/aegis-phase18-actionlint .github/workflows/deployment-profile.yml .github/workflows/release.yml`              | PASS. Version 1.7.12, official archive SHA256 verified. No hosted workflow run.                                                                                                                                                                        |
+| `apps/api/.venv/bin/python scripts/check_security_ci.py`                                                            | PASS: workflow external actions use commit pins.                                                                                                                                                                                                       |
+| `apps/api/.venv/bin/bandit -r apps/api/src scripts/deployment -ll -q`                                               | PASS at configured medium/high threshold. Existing redundant `nosec` warnings remain; low-severity findings were not a zero-findings certification.                                                                                                    |
+| `apps/api/.venv/bin/python scripts/check_compose.py`                                                                | PASS: dev/prod, scanner opt-in/socket/network/fixture configuration assertions. No containers started.                                                                                                                                                 |
+| `docker compose -p aegisforge -f infra/scanner/compose.yml config --quiet`                                          | PASS with nonsecret validation-only image/socket/bucket/ARN environment; no image pull or workload start.                                                                                                                                              |
+| `pnpm --filter @aegisforge/web build`                                                                               | PASS: strict TS + Vite production assets/SEO, 200 modules transformed. This is the normal asset build, not a Vercel cloud build.                                                                                                                       |
+| `UV_CACHE_DIR=/tmp/aegis-phase18-uv-cache uv build --offline --project apps/api --out-dir /tmp/aegis-phase18-dist`  | PASS: wheel and sdist; files remain in `/tmp`, not committed.                                                                                                                                                                                          |
+| `sg docker -c 'docker build -f apps/api/Dockerfile -t aegisforge-api:phase18-review .'`                             | PASS. Final image ID `sha256:b385ec9fd708c2370c1db42469206b9ea94bfe290bb1fca1eddb591c08c645ea`.                                                                                                                                                        |
+| `sg docker -c 'docker build -f apps/api/Dockerfile.worker -t aegisforge-worker:phase18-review .'`                   | PASS. Image ID `sha256:eb29eeb8b97d8b5d134c7f8a099a04cac33881473258fdfc592f3bd1bca166fd`.                                                                                                                                                              |
+| `sg docker -c 'docker build -f apps/api/Dockerfile.scanner -t aegisforge-scanner:phase18-review .'`                 | PASS. Image ID `sha256:cc95bb2eedc28c4ce62fa6f2592a67fe4968a94eae435a637b711c20f5458c95`. No ZAP target execution.                                                                                                                                     |
+| `docker image inspect` restricted to tags/user/ID                                                                   | All three built images specify non-root `user=aegis`; this is image metadata, not a privilege-escape exercise.                                                                                                                                         |
+| `python -m compileall -q ...` and `node --check scripts/deployment/validate-edge-env.mjs`                           | PASS: source/test/deployment-script syntax only.                                                                                                                                                                                                       |
+| `git diff --check`                                                                                                  | PASS. Final documentation formatting checked separately.                                                                                                                                                                                               |
+
+The Render/Vercel account inspection found no AegisForge resources/projects; existing unrelated resources were not changed. Provider schema validation and resource inventory do not establish access-control effectiveness or cloud health.
+
+## Failed attempts and recovery
+
+Initial full formatting stopped on the user-provided reference prompt pack; that exact archived file is now excluded from Prettier to preserve its verbatim contents. An offline `uv run` selected Python 3.12.14 and recreated the virtualenv, then stopped on an uncached locked wheel. `uv sync --project apps/api --frozen --cache-dir /tmp/aegis-phase18-uv-cache` restored the exact lockfile dependencies over the network; the final quality command passed without changing dependency locks. Initial Ruff formatting/type errors were fixed before the final pass. Initial Bandit findings led to HTTPS-only/no-credential-redirect deployment HTTP and an explicit container-bind annotation; the final threshold check passed. A first Terraform provider launch failed in the sandbox; approved escalation allowed schema validation. Ordinary Docker socket access was denied; the existing `sg docker` route under approved escalation worked. The first Render archive extraction used the wrong executable member name; the correct member was extracted only after checksum verification. None of these failed attempts are counted as application tests.
+
+## Authored but not executed
+
+`apps/api/tests/test_cloud_deployment.py` covers wrong/missing/duplicate edge credentials, forged XFF, authenticated IPv6 identity, malformed/chained identity refusal, previous-key rotation, safe probes/default peer behavior, escaped DB URLs/TLS/port refusal, conditional encrypted S3 writes, canonical tenant/scan object keys, exact version/marker deletion, storage/access-denied/truncated-list failure, secret envelope key refusal, failed-migration unlock/disposal, disabled/stale/failed/cancelled/skipped release gates and credential redirect refusal. Test source lint/syntax checks passed; **no claim is made that any of these tests passed**.
+
+Not run: pytest/unit/integration/security acceptance, Playwright/E2E/responsive/browser flows, load/chaos tests, live cloud header/identity/session/CSRF/SSE behavior, real SMTP/AI/S3/IAM/broker TLS/scanner/egress/metadata/cleanup checks, migration concurrency/timeout/rollback over PostgreSQL, Terraform plan/apply, hosted CI, Vercel build/deploy, Render semantic validation or deployment, SBOM/vulnerability/dependency/secret scans for these newly built images, backup/PITR/object/key restore drills or timing. No fake credentials, scan observations, passing gates or public login were created. The existing CI remains responsible for full audits/SBOM/tests before release; it has not run for this local commit.
+
+## Remaining release prerequisites
+
+Phase 16 image remediation/acceptance and all deferred test execution; protected environment/reviewer settings; authorized costs/accounts/real service/project IDs/domains; provisioned private buckets/KMS/state backend and scoped rotated cloud identities; verified SMTP; production target-secret provider for authenticated scans; scanner AMI/rootless/cgroup/broker setup and isolation checks; private cloud observability/log agent/notification delivery; maintenance schedule and a measured isolated restore drill. The [runbook risk table](PRODUCTION_RUNBOOK.md#secrets-observability-and-responsibilities) identifies owners. Render networking and internal Postgres certificate behavior are disclosed differences from a private all-AWS design. Automatic releases/scanning remain disabled.
+
+Final `sg docker -c 'docker system df'`: **Images RECLAIMABLE 631.5MB (10%); Build Cache RECLAIMABLE 960.6MB**. Neither exceeds 5GB. No prune or volume deletion occurred; seven existing volumes remain. Previously recorded Phase 16/17 disk figures below are historical.
+
+## Phase 18 file list
+
+The following files comprise this checkpoint; the final commit hash is reported in the handoff. No push or public deployment is included.
+
+```text
+.dockerignore
+.env.example
+.github/workflows/deployment-profile.yml
+.github/workflows/release.yml
+.gitignore
+.prettierignore
+Makefile
+README.md
+apps/api/src/aegis_api/client_ip.py
+apps/api/src/aegis_api/deploy.py
+apps/api/src/aegis_api/edge_proxy.py
+apps/api/src/aegis_api/main.py
+apps/api/src/aegis_api/maintenance.py
+apps/api/src/aegis_api/migrate.py
+apps/api/src/aegis_api/serve.py
+apps/api/src/aegis_api/settings.py
+apps/api/src/aegis_api/zap/artifacts.py
+apps/api/src/aegis_api/zap/provider.py
+apps/api/tests/test_cloud_deployment.py
+docs/BUILD_PLAN.md
+docs/DECISIONS.md
+docs/PHASE_STATUS.md
+docs/PRODUCTION_RUNBOOK.md
+docs/TEST_MATRIX.md
+docs/TEST_REPORT.md
+docs/security/SECURITY_REVIEW.md
+infra/scanner/compose.yml
+infra/terraform/.terraform.lock.hcl
+infra/terraform/monitoring.tf
+infra/terraform/outputs.tf
+infra/terraform/scanner.tf
+infra/terraform/storage.tf
+infra/terraform/variables.tf
+infra/terraform/versions.tf
+render.yaml
+scripts/deployment/check-release.py
+scripts/deployment/install-tools.py
+scripts/deployment/release.py
+scripts/deployment/safe_http.py
+scripts/deployment/validate-edge-env.mjs
+scripts/deployment/validate-profiles.py
+vercel.json
+```
+
+---
+
 # Phase 17 implementation checkpoint — 2026-12-20
 
 **IN PROGRESS — test execution explicitly deferred by the user.** Static checks and production package/asset builds below ran; no application test suite or live Phase 17 exercise ran. This is not PASS, a security clearance or production readiness. The Phase 16 report and its open image release gate are retained below.

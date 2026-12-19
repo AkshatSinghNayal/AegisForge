@@ -19,3 +19,14 @@ test-results/
 
 # Generated local security inventory; CI publishes SBOM artifacts separately.
 output/security-phase16/
+
+# Deployment metadata and state can contain credentials.
+.vercel/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.tfbackend
+crash.log

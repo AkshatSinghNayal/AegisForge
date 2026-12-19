@@ -218,6 +218,9 @@ def create_app(
 
     app.state.abuse_metrics = AbuseMetrics()
     app.add_middleware(AbuseMiddleware, config=config, metrics=app.state.abuse_metrics)
+    from aegis_api.edge_proxy import EdgeProxy
+
+    app.add_middleware(EdgeProxy, config=config)
     from aegis_api.security_headers import SecurityHeaders
 
     app.add_middleware(SecurityHeaders, secure=config.profile == "prod")

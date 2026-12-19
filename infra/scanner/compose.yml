@@ -1,0 +1,63 @@
+# Standalone host profile, not an overlay on the API Compose stack.
+# Every command must use docker compose -p aegisforge -f infra/scanner/compose.yml.
+services:
+  scanner-worker:
+    image: ${AEGIS_SCANNER_IMAGE:?Set a reviewed scanner image pinned by sha256 digest}
+    command: [python, -m, aegis_api.deploy, scanner]
+    user: '10001:10001'
+    group_add:
+      ['${AEGIS_SCANNER_SOCKET_GID:?Set dedicated rootless socket group}']
+    environment:
+      AEGIS_PROFILE: prod
+      AEGIS_SCANNER_PROVIDER: zap
+      AEGIS_SCANNER_CONFIG_SECRET_ARN: ${AEGIS_SCANNER_CONFIG_SECRET_ARN:?Set scanner secret ARN}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-southeast-1}
+      AEGIS_ZAP_ARTIFACT_STORAGE: s3
+      AEGIS_ZAP_ARTIFACT_BUCKET: ${AEGIS_ZAP_ARTIFACT_BUCKET:?Set private artifacts bucket}
+      AEGIS_ZAP_ARTIFACT_KMS_KEY_ID: ${AEGIS_ZAP_ARTIFACT_KMS_KEY_ID:?Set artifact KMS key ARN}
+      AEGIS_ZAP_GATEWAY_IMAGE: ${AEGIS_SCANNER_IMAGE:?Set reviewed digest}
+      AEGIS_ZAP_EGRESS_NETWORK: aegisforge_scanner_egress
+      AEGIS_ZAP_ALLOWLIST: '[]'
+    volumes:
+      - ${AEGIS_SCANNER_SOCKET:?Set dedicated rootless daemon socket}:/var/run/docker.sock
+    networks: [control]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=64m']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 1g
+    pids_limit: 128
+    stop_grace_period: 90s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+  scanner-reaper:
+    image: ${AEGIS_SCANNER_IMAGE:?Set reviewed digest}
+    command: [python, -m, aegis_api.zap.reaper]
+    user: '10001:10001'
+    group_add:
+      ['${AEGIS_SCANNER_SOCKET_GID:?Set dedicated rootless socket group}']
+    environment:
+      # Reaper validates settings but never connects to a broker.
+      AEGIS_REDIS_URL: redis://unused:6379/0
+    volumes:
+      - ${AEGIS_SCANNER_SOCKET:?Set dedicated rootless daemon socket}:/var/run/docker.sock
+    network_mode: none
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+networks:
+  control: {}
+  # Per-job DNS/gateway helpers attach here through the dedicated Docker API.
+  scanner_egress:
+    name: aegisforge_scanner_egress

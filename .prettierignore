@@ -17,3 +17,9 @@ docs/generated/
 
 # Generated CycloneDX output is retained verbatim.
 output/security-phase16/
+
+# Downloaded Terraform provider/runtime metadata.
+**/.terraform/
+
+# User-supplied prompt pack is intentionally archived verbatim.
+docs/reference/AegisForge_GPT6_Codex_Phasewise_Development_Prompts.md

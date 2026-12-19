@@ -17,6 +17,9 @@ class WorkerSettings(BaseSettings):
     zap_secret_key: SecretStr = SecretStr("")
     zap_artifact_key: SecretStr = SecretStr("")
     zap_artifact_root: str = "/var/lib/aegis/artifacts"
+    zap_artifact_storage: Literal["local", "s3"] = "local"
+    zap_artifact_bucket: str = ""
+    zap_artifact_kms_key_id: str = ""
     zap_allowlist: list[str] = Field(default_factory=list)
     zap_egress_network: str = "bridge"
     zap_gateway_image: str = "aegisforge-scanner-worker:phase8"
@@ -45,6 +48,18 @@ class WorkerSettings(BaseSettings):
 
 
 class Settings(WorkerSettings):
+    api_port: int = Field(default=8000, ge=1024, le=65535)
+    edge_proxy_required: bool = False
+    edge_proxy_secret: SecretStr = SecretStr("")
+    edge_proxy_previous_secret: SecretStr = SecretStr("")
+
+    @field_validator("edge_proxy_secret", "edge_proxy_previous_secret")
+    @classmethod
+    def valid_edge_secret(cls, value: SecretStr) -> SecretStr:
+        if value.get_secret_value() and len(value.get_secret_value()) < 32:
+            raise ValueError("Edge credential requires at least 32 characters")
+        return value
+
     telemetry_enabled: bool = True
     telemetry_interval_seconds: float = Field(default=30, ge=10, le=300)
     shutdown_grace_seconds: float = Field(default=30, ge=1, le=60)
@@ -135,6 +150,10 @@ class Settings(WorkerSettings):
 
     @model_validator(mode="after")
     def validate_database(self) -> "Settings":
+        if self.api_port == self.abuse_internal_port:
+            raise ValueError("Public and internal ports must differ")
+        if self.edge_proxy_required and not self.edge_proxy_secret.get_secret_value():
+            raise ValueError("An authenticated edge credential is required")
         if not self.database_url.get_secret_value().startswith("postgresql+asyncpg://"):
             raise ValueError("Use the PostgreSQL asyncpg driver")
         if self.ai_provider == "mock" and (

@@ -1,0 +1,32 @@
+name: Deployment profile validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.12.10'
+          python-version: '3.12'
+      - run: uv sync --project apps/api --frozen
+      - run: uv run --project apps/api python scripts/deployment/validate-profiles.py
+      - run: python3 scripts/deployment/install-tools.py terraform "$RUNNER_TEMP/deploy-tools"
+      - run: |
+          "$RUNNER_TEMP/deploy-tools/terraform" -chdir=infra/terraform fmt -check
+          "$RUNNER_TEMP/deploy-tools/terraform" -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly
+          "$RUNNER_TEMP/deploy-tools/terraform" -chdir=infra/terraform validate
+      - name: Standalone scanner profile parses without credentials
+        run: docker compose -p aegisforge -f infra/scanner/compose.yml config --quiet
+        env:
+          AEGIS_SCANNER_IMAGE: ghcr.io/example/scanner@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          AEGIS_SCANNER_SOCKET: /tmp/aegis-validation-only.sock
+          AEGIS_SCANNER_SOCKET_GID: '10001'
+          AEGIS_SCANNER_CONFIG_SECRET_ARN: arn:aws:secretsmanager:ap-southeast-1:111111111111:secret:validation-only
+          AEGIS_ZAP_ARTIFACT_BUCKET: validation-only
+          AEGIS_ZAP_ARTIFACT_KMS_KEY_ID: arn:aws:kms:ap-southeast-1:111111111111:key/00000000-0000-0000-0000-000000000000

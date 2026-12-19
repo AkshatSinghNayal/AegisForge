@@ -6,7 +6,6 @@ import secrets
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -17,7 +16,7 @@ from aegis_api.db.enums import ScanMode, ScanState
 from aegis_api.scanner import StageRequest, StageResult
 from aegis_api.settings import WorkerSettings
 from aegis_api.target_validation import sanitize_openapi
-from aegis_api.zap.artifacts import LocalArtifactStore
+from aegis_api.zap.artifacts import artifact_store
 from aegis_api.zap.contracts import (
     Alerts,
     Execution,
@@ -386,10 +385,7 @@ class ZapScannerProvider:
             if stats.exhausted or stats.failed:
                 raise RuntimeFailure("incomplete_scan")
             self.check()
-            receipt = LocalArtifactStore(
-                Path(self.config.zap_artifact_root),
-                self.config.zap_artifact_key.get_secret_value(),
-            ).export(
+            receipt = artifact_store(self.config).export(
                 e,
                 {
                     "schema": "zap-raw-v1",

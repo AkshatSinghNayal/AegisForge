@@ -1,6 +1,14 @@
 # Phase status
 
-Current phase: **Phase 16 — strict review FAIL (2026-10-11); container release blockers remain**.
+Current phase: **Phase 18 — hybrid deployment configuration checkpoint (2026-12-20); acceptance and deployment blocked**.
+
+The user selected Vercel + Render + private S3 + an isolated scanner VM, confirmed **Programmer.Space**, and chose platform-provided domains. Prepared root Render/Vercel profiles, AWS Terraform/storage/IAM/optional VM/CloudWatch, standalone scanner Compose, authenticated edge client-IP resolution, provider URL mapping, serialized explicit migrations, S3 evidence persistence/version-aware retention, exact-commit approval-gated release CI, deployment-boundary tests and the [production runbook](PRODUCTION_RUNBOOK.md). Automatic deployments and scanner activation remain disabled. No resources or public login were created.
+
+Application tests remain explicitly deferred, and Phase 16's last recorded container-image release gate remains unresolved. This checkpoint is not phase acceptance, permission to bypass gates, or proof of cloud operation. See [actual Phase 18 commands and limitations](TEST_REPORT.md#phase-18-deployment-configuration-checkpoint--2026-12-20). Phase 19 has not started.
+
+## Retained Phase 16 security verdict
+
+**Phase 16 — strict review FAIL (2026-10-11); container release blockers remain**.
 
 Strict review fixed unverified SMTP TLS and SMTP-dependent account-enumeration timing. Migration **0013** adds transactional encrypted identity-mail jobs with bound invitation organization scope, short retention, retries and terminal-payload cleanup. Both mail transports verify certificates and production requires STARTTLS. See [strict review and actual results](TEST_REPORT.md) and [security evidence](security/SECURITY_REVIEW.md).
 

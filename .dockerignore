@@ -12,3 +12,21 @@
 .env.*
 
 .local-scanner
+.terraform
+**/.terraform
+.vercel
+**/.vercel
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.tfbackend
+**/.env
+**/.env.*
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
+**/*.tfbackend

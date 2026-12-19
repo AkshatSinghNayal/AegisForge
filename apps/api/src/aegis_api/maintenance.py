@@ -102,13 +102,24 @@ async def expire_artifact(db: AsyncSession, config: Settings) -> bool:
             else row.redacted_object_key
         )
         if key:
-            await asyncio.to_thread(
-                remove_artifact,
-                Path(config.zap_artifact_root),
-                str(row.organization_id),
-                str(row.scan_id),
-                key,
-            )
+            if config.zap_artifact_storage == "s3":
+                from aegis_api.zap.artifacts import remove_s3_artifact
+
+                await asyncio.to_thread(
+                    remove_s3_artifact,
+                    config,
+                    str(row.organization_id),
+                    str(row.scan_id),
+                    key,
+                )
+            else:
+                await asyncio.to_thread(
+                    remove_artifact,
+                    Path(config.zap_artifact_root),
+                    str(row.organization_id),
+                    str(row.scan_id),
+                    key,
+                )
         db.add(
             ArtifactPurge(
                 organization_id=row.organization_id, artifact_id=row.id, kind=kind

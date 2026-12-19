@@ -161,3 +161,7 @@ The Phase 16 strict review adds migration `0013` for encrypted identity-mail del
 [Operational contract and deferred checks](docs/PHASE17_OBSERVABILITY.md) cover internal metrics/dashboards/alert rules, UUID scan/job correlation, worker heartbeats, provider circuit breakers, graceful coordinator draining, bounded verified report streaming, batched feedback queries and lazy workspace panels. New configuration is in `.env.example`. Build assets with `make build`, then measure them with `make bundle-budget`.
 
 The user explicitly deferred test execution. This is an implementation checkpoint, not a full test pass or production release. See [actual checks](docs/TEST_REPORT.md#phase-17-implementation-checkpoint--2026-12-20). Phase 16's container-image release gate remains unresolved. No Render/Vercel/AWS deployment or Phase 18 work is included.
+
+### Phase 18 deployment configuration
+
+The prepared hybrid profile uses Vercel for the frontend, Render for API/ordinary worker/PostgreSQL/Redis, private AWS S3/KMS for reports/evidence and an optional separate scanner VM. See [production runbook](docs/PRODUCTION_RUNBOOK.md), [Render Blueprint](render.yaml), [Vercel routes](vercel.json) and [AWS Terraform](infra/terraform). Programmer.Space and platform-provided domains are selected; no resources or public login have been created. Auto-deployment and scanning remain disabled. Deferred acceptance tests and the open Phase 16 container-image gate still block production release. Phase 19 has not started.

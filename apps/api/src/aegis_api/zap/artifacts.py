@@ -7,13 +7,17 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, quote_plus
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet
 
+from aegis_api.settings import WorkerSettings
 from aegis_api.zap.contracts import ArtifactReceipt, Execution
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3.type_defs import ObjectIdentifierTypeDef
 
 SENSITIVE = re.compile(
     r"authorization|cookie|token|session|password|passwd|secret|api.?key|credential",
@@ -131,3 +135,98 @@ class LocalArtifactStore:
         return receipt.model_copy(
             update={"normalizer": NORMALIZER, "observations": observations}
         )
+
+
+class S3ArtifactStore(LocalArtifactStore):
+    """Reuse the evidence/redaction contract; replace only immutable persistence."""
+
+    def __init__(self, config: WorkerSettings):
+        if not config.zap_artifact_bucket or not config.zap_artifact_kms_key_id:
+            raise ValueError("Artifact bucket and KMS key required")
+        self.config = config
+        self.cipher = Fernet(config.zap_artifact_key.get_secret_value())
+
+    def write(self, key: str, content: bytes) -> None:
+        import boto3
+        from botocore.config import Config
+
+        from aegis_api.resilience import circuits
+
+        validate_object_key(key)
+        classification = "restricted" if key.endswith(".fernet") else "redacted"
+        with circuits.guard("s3", "scanner-artifacts"):
+            boto3.client(
+                "s3",
+                config=Config(
+                    connect_timeout=5, read_timeout=10, retries={"max_attempts": 2}
+                ),
+            ).put_object(
+                Bucket=self.config.zap_artifact_bucket,
+                Key=key,
+                Body=content,
+                ContentType="application/octet-stream"
+                if classification == "restricted"
+                else "application/json",
+                ServerSideEncryption="aws:kms",
+                SSEKMSKeyId=self.config.zap_artifact_kms_key_id,
+                IfNoneMatch="*",
+                Tagging="classification=" + classification,
+            )
+
+
+def artifact_store(config: WorkerSettings) -> LocalArtifactStore:
+    if config.zap_artifact_storage == "s3":
+        return S3ArtifactStore(config)
+    return LocalArtifactStore(
+        Path(config.zap_artifact_root), config.zap_artifact_key.get_secret_value()
+    )
+
+
+def validate_object_key(key: str) -> None:
+    parts = key.split("/")
+    if len(parts) != 3:
+        raise ValueError("Invalid artifact key")
+    stem, separator, extension = parts[2].partition(".")
+    if separator != "." or extension not in {"fernet", "json"}:
+        raise ValueError("Invalid artifact classification")
+    canonical = f"{UUID(parts[0])}/{UUID(parts[1])}/{UUID(stem)}.{extension}"
+    if key != canonical:
+        raise ValueError("Noncanonical artifact key")
+
+
+def remove_s3_artifact(
+    config: WorkerSettings, organization: str, scan: str, key: str
+) -> None:
+    """Purge all versions of one exact scoped key or fail without a purge receipt."""
+    import boto3
+    from botocore.config import Config
+
+    validate_object_key(key)
+    if key.split("/")[:2] != [organization, scan] or not config.zap_artifact_bucket:
+        raise ValueError("Invalid artifact scope")
+    client = boto3.client(
+        "s3",
+        config=Config(connect_timeout=5, read_timeout=10, retries={"max_attempts": 2}),
+    )
+    # Always restart listing after each bounded deletion. This covers retries and
+    # avoids stale pagination markers after deleting their referenced versions.
+    for _ in range(100):
+        page = client.list_object_versions(
+            Bucket=config.zap_artifact_bucket, Prefix=key, MaxKeys=1000
+        )
+        objects: list[ObjectIdentifierTypeDef] = [
+            {"Key": item["Key"], "VersionId": item["VersionId"]}
+            for item in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]
+            if item["Key"] == key
+        ]
+        if not objects:
+            if page.get("IsTruncated"):
+                raise RuntimeError("Artifact retention listing exceeded budget")
+            return
+        result = client.delete_objects(
+            Bucket=config.zap_artifact_bucket,
+            Delete={"Objects": objects, "Quiet": True},
+        )
+        if result.get("Errors"):
+            raise RuntimeError("Artifact retention deletion incomplete")
+    raise RuntimeError("Artifact retention deletion exceeded budget")

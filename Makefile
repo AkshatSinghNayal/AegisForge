@@ -19,6 +19,8 @@ lint:
 	$(PNPM) exec prettier --check .
 	$(PNPM) --filter @aegisforge/web lint
 	$(UV) run --project apps/api ruff check apps/api
+	$(UV) run --project apps/api ruff check scripts/deployment
+	$(UV) run --project apps/api ruff format --check scripts/deployment
 	$(UV) run --project apps/api ruff format --check apps/api
 	$(UV) run --project apps/api ruff check scripts/setup_local_scanner.py scripts/check_local_scanner.py scripts/test_local_scanner.py infra/local-scanner/server.py
 	$(UV) run --project apps/api ruff format --check scripts/setup_local_scanner.py scripts/check_local_scanner.py scripts/test_local_scanner.py infra/local-scanner/server.py
@@ -75,7 +77,7 @@ test-auth-e2e:
 .PHONY: security-static security-audit test-security
 security-static:
 	$(UV) run --project apps/api python scripts/check_security_ci.py
-	$(UV) run --project apps/api bandit -r apps/api/src scripts/aegisforge_ci.py scripts/aegisforge_ci_local_test.py -ll
+	$(UV) run --project apps/api bandit -r apps/api/src scripts/aegisforge_ci.py scripts/aegisforge_ci_local_test.py scripts/deployment -ll
 
 security-audit:
 	$(PNPM) audit --audit-level low

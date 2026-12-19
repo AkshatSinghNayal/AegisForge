@@ -24,6 +24,12 @@ def contains(value: Address, cidrs: list[str]) -> bool:
 
 
 def resolve_client_ip(scope: Scope, trusted: list[str]) -> str:
+    # ASGI-only state installed by the explicitly configured authenticated edge.
+    # No HTTP header can directly populate this state; ordinary XFF rules below
+    # retain their empty-default/direct-peer behavior.
+    edge = scope.get("state", {}).get("authenticated_edge_ip")
+    if edge is not None:
+        return str(address(edge))
     try:
         peer = address(scope["client"][0])
     except (ValueError, TypeError, KeyError):

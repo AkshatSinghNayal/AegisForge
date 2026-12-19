@@ -22,7 +22,8 @@ class Server(uvicorn.Server):
 async def run() -> None:
     settings = get_settings()
     app = create_app(settings)
-    listeners = [("0.0.0.0", 8000)]  # Container-only public API listener.
+    # Container HTTP port; Render/Compose control ingress.
+    listeners = [("0.0.0.0", settings.api_port)]  # nosec B104
     if settings.abuse_internal_bind_host:
         internal_ip = socket.gethostbyname(settings.abuse_internal_bind_host)
         listeners.append((internal_ip, settings.abuse_internal_port))
