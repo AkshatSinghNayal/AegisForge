@@ -23,7 +23,11 @@ for _, target in ipairs(redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', now, 'LIMIT
 end
 local expiry = tonumber(redis.call('ZSCORE', KEYS[2], ip) or '0')
 if expiry > 0 and expiry <= now then remove(ip, 'system:rate-limit', 'expired'); expiry = 0 end
-if mode == 'unblock' then return remove(ip, actor, reason) end
+if mode == 'unblock' then
+  local changed = remove(ip, actor, reason)
+  redis.call('DEL', KEYS[6], KEYS[7])
+  return changed
+end
 if mode == 'stats' then
   return {redis.call('GET', KEYS[4]) or '0', redis.call('ZCOUNT', KEYS[2], '(' .. now, '+inf')}
 end
@@ -39,10 +43,11 @@ if mode == 'check' then
   if redis.call('SISMEMBER', KEYS[1], ip) == 1 and expiry > now then
     return math.ceil(expiry-now)
   end
-  redis.call('ZREMRANGEBYSCORE', KEYS[6], '-inf', now-1)
-  redis.call('ZADD', KEYS[6], now, ARGV[7])
-  redis.call('EXPIRE', KEYS[6], 2)
-  if redis.call('ZCARD', KEYS[6]) <= limit then return 0 end
+  local window = reason == 'auth_burst' and KEYS[7] or KEYS[6]
+  redis.call('ZREMRANGEBYSCORE', window, '-inf', now-1)
+  redis.call('ZADD', window, now, ARGV[7])
+  redis.call('EXPIRE', window, 2)
+  if redis.call('ZCARD', window) <= limit then return 0 end
 end
 -- Explicit or deterministic automatic block. No user-controlled reason text enters audit.
 audit('block', ip, actor, reason, ttl)

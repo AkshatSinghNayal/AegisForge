@@ -62,7 +62,11 @@ async def store(request: Request) -> AsyncIterator[AbuseStore]:
 Store = Annotated[AbuseStore, Depends(store)]
 
 
-@router.post("/internal/v1/abuse/block", dependencies=[Depends(internal_auth)])
+@router.post(
+    "/internal/v1/abuse/block",
+    dependencies=[Depends(internal_auth)],
+    include_in_schema=False,
+)
 async def block(body: BlockRequest, service: Store) -> dict[str, int]:
     try:
         ttl = await service.block(body.ip, body.reason, body.ttl_seconds)
@@ -101,8 +105,16 @@ async def unblock(
 
 @router.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)
 async def metrics(request: Request, service: Store) -> PlainTextResponse:
-    total, current = await service.execute("stats")
+    counters = request.app.state.abuse_metrics
+    try:
+        async with asyncio.timeout(0.5):
+            total, current = await service.execute("stats")
+        counters.last_blocks_total = int(total)
+        current = int(current)
+    except (RedisError, TimeoutError, OSError):
+        counters.redis_failure()
+        current = "NaN"  # Unknown, never falsely report zero blocked addresses.
     return PlainTextResponse(
-        request.app.state.abuse_metrics.render(int(total), int(current)),
+        counters.render(counters.last_blocks_total, current),
         media_type="text/plain; version=0.0.4; charset=utf-8",
     )

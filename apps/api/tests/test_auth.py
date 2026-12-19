@@ -52,7 +52,13 @@ def test_password_hash_and_policy():
 
 @pytest.fixture
 async def client(db, monkeypatch):
-    config = get_settings().model_copy(update={"auth_rate_limit": 100})
+    config = get_settings().model_copy(
+        update={
+            "auth_rate_limit": 100,
+            "abuse_auth_limit": 100000,
+            "abuse_general_limit": 100000,
+        }
+    )
     app = create_app(config)
     app.state.redis = Redis.from_url(config.redis_url.get_secret_value())
     keys = [key async for key in app.state.redis.scan_iter("auth:*")]
@@ -215,6 +221,7 @@ async def test_rate_limit_and_csrf(client):
         ]
     ]
     assert [r.status_code for r in responses] == [401, 401, 429]
+    assert 1 <= int(responses[-1].headers["Retry-After"]) <= 300
     assert (
         responses[0].json()["error"]["message"]
         == responses[1].json()["error"]["message"]
@@ -364,7 +371,13 @@ async def test_invite_binding_single_use_and_ownership(client, db, two_organizat
 async def test_concurrent_refresh_replay_revokes_winner(migrated_database, monkeypatch):
     import asyncio
 
-    config = get_settings().model_copy(update={"auth_rate_limit": 100})
+    config = get_settings().model_copy(
+        update={
+            "auth_rate_limit": 100,
+            "abuse_auth_limit": 100000,
+            "abuse_general_limit": 100000,
+        }
+    )
     app = create_app(config)
 
     async def discard_mail(*args, **kwargs):

@@ -16,6 +16,9 @@ from aegis_api.main import create_app
 SECRET = "synthetic-internal-secret-canary-123456789"
 
 
+pytestmark = pytest.mark.integration
+
+
 def make_app(store):
     store.config.abuse_internal_cidrs = ["172.29.91.0/24"]
     store.config.abuse_internal_secret = SecretStr(SECRET)
@@ -164,3 +167,51 @@ async def test_admin_unblock_endpoint_and_csrf(store, monkeypatch):
         rows = await store.redis.xrange(store.prefix + "abuse:audit")
         assert rows[-1][1][b"action"] == b"unblock"
         assert rows[-1][1][b"actor"] == b"user:test-admin"
+
+
+async def test_metrics_survive_redis_outage_without_sensitive_labels(
+    store, monkeypatch
+):
+    from redis.exceptions import ConnectionError
+
+    app = make_app(store)
+    monkeypatch.setattr(
+        store, "execute", AsyncMock(side_effect=ConnectionError(SECRET))
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app, client=("172.29.91.8", 123)),
+        base_url="http://internal:8001",
+    ) as client:
+        response = await client.get("/metrics")
+        assert response.status_code == 200
+        assert "abuse_redis_errors_total 1" in response.text
+        assert "current_blocked_ips NaN" in response.text
+        assert SECRET not in response.text and "172.29.91.8" not in response.text
+
+
+async def test_internal_allowlist_and_dependency_outage_fail_closed(store, monkeypatch):
+    from redis.exceptions import ConnectionError
+
+    app = make_app(store)
+    store.config.abuse_allowlist = ["192.0.2.0/24"]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app, client=("172.29.91.8", 123)),
+        base_url="http://internal:8001",
+        headers={"X-Abuse-Secret": SECRET},
+    ) as client:
+        body = {"ip": "192.0.2.1", "reason": "grafana_alert", "ttl_seconds": 10}
+        assert (
+            await client.post("/internal/v1/abuse/block", json=body)
+        ).status_code == 409
+        assert not await store.redis.sismember(
+            store.prefix + "blocked_ips", "192.0.2.1"
+        )
+        # Use the real dependency exception boundary; no Redis command can succeed.
+        app.dependency_overrides.pop(abuse_routes.store)
+        monkeypatch.setattr(
+            app.state.redis, "eval", AsyncMock(side_effect=ConnectionError(SECRET))
+        )
+        response = await client.post(
+            "/internal/v1/abuse/block", json={**body, "ip": "198.51.100.1"}
+        )
+        assert response.status_code == 503 and SECRET not in response.text

@@ -24,6 +24,7 @@ class AbuseMetrics:
     def __init__(self) -> None:
         self.requests: Counter[tuple[str, str, str]] = Counter()
         self.redis_errors = 0
+        self.last_blocks_total = 0
 
     def redis_failure(self) -> None:
         self.redis_errors += 1
@@ -31,7 +32,7 @@ class AbuseMetrics:
             "", extra={"event": "abuse_redis_unavailable"}
         )
 
-    def render(self, total: int, current: int) -> str:
+    def render(self, total: int, current: int | str) -> str:
         lines = ["# TYPE abuse_requests_total counter"]
         for (route, status, outcome), count in sorted(self.requests.items()):
             lines.append(
@@ -67,7 +68,7 @@ class AbuseMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope["path"]
-        internal = path in INTERNAL_PATHS or path.startswith("/internal/")
+        internal = path.rstrip("/") in INTERNAL_PATHS or path.startswith("/internal/")
         if internal and not internal_caller(scope, self.config):
             await JSONResponse({"detail": "Not found"}, status_code=404)(
                 scope, receive, send

@@ -14,6 +14,8 @@ from aegis_api.abuse import AbuseStore
 from aegis_api.abuse_middleware import AbuseMetrics, AbuseMiddleware
 from aegis_api.settings import Settings
 
+pytestmark = pytest.mark.integration
+
 
 def config(**overrides):
     return Settings(
@@ -28,7 +30,11 @@ def config(**overrides):
 
 @pytest.fixture
 async def store():
-    url = os.environ.get("AEGIS_TEST_REDIS_URL")
+    url = os.environ.get("AEGIS_TEST_REDIS_URL") or (
+        os.environ.get("AEGIS_REDIS_URL")
+        if os.environ.get("AEGIS_PROFILE") == "test"
+        else None
+    )
     if not url:
         pytest.skip("AEGIS_TEST_REDIS_URL required for real Redis verification")
     redis = Redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
@@ -171,3 +177,46 @@ async def test_redis_down_fail_open_and_safe_metric(monkeypatch, caplog):
     assert metrics.redis_errors == 1
     assert "SECRET_CANARY" not in caplog.text
     assert "SECRET_CANARY" not in metrics.render(0, 0)
+
+
+async def test_auth_and_general_windows_are_independent_and_unblock_resets(store):
+    for _ in range(3):
+        assert await store.check("192.0.2.99", False) == 0
+    assert await store.check("192.0.2.99", True) == 0
+    assert await store.check("192.0.2.99", True) == 0
+    assert await store.check("192.0.2.99", True) == 1
+    assert await store.unblock("192.0.2.99", "user:test-admin")
+    assert await store.check("192.0.2.99", True) == 0
+    assert await store.check("192.0.2.99", False) == 0
+
+
+async def test_health_and_sse_only_count_connect(store, monkeypatch):
+    from fastapi.responses import StreamingResponse
+
+    app, metrics = app_for(store, monkeypatch)
+
+    @app.get("/health/live")
+    async def health():
+        return {"status": "alive"}
+
+    @app.get("/api/events")
+    async def stream():
+        async def events():
+            for _ in range(20):
+                yield b"data: synthetic\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app, client=("192.0.2.9", 123)),
+        base_url="http://public:8000",
+    ) as client:
+        for _ in range(10):
+            assert (await client.get("/health/live")).status_code == 200
+        for _ in range(3):
+            response = await client.get("/api/events")
+            assert (
+                response.status_code == 200 and response.text.count("synthetic") == 20
+            )
+        assert (await client.get("/api/events")).status_code == 429
+    assert metrics.requests[("/api/events", "2xx", "allowed")] == 3

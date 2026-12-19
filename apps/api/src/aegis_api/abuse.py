@@ -40,6 +40,7 @@ class AbuseStore:
             "abuse:blocks_total",
             "abuse:metadata",
             "abuse:window:" + hashlib.sha256(ip.encode()).hexdigest(),
+            "abuse:auth-window:" + hashlib.sha256(ip.encode()).hexdigest(),
         ]
         return await self.redis.eval(
             SCRIPT,

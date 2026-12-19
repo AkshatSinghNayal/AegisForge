@@ -188,7 +188,15 @@ def test_all_http_routes_have_explicit_auth_boundary():
         route = context or original
         checked += 1
         names = dependency_names(route.dependant)
-        assert route.path in public or names & {"principal", "authenticate"}, route.path
+        if route.path == "/internal/v1/abuse/block":
+            assert "internal_auth" in names
+        elif route.path == "/metrics":
+            # Network/listener enforcement is exercised by test_abuse_routes.
+            assert "store" in names
+        else:
+            assert route.path in public or names & {"principal", "authenticate"}, (
+                route.path
+            )
         if route.methods & {"POST", "PUT", "PATCH", "DELETE"} and route.path.startswith(
             "/api/v1/"
         ):

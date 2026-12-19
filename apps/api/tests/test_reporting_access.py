@@ -373,7 +373,9 @@ async def test_api_key_http_scope_expiry_revoke_and_rate_limit(client, db):
     assert (await client.get("/api/public/v1/projects")).status_code == 200
     assert (await client.get("/api/public/v1/findings")).status_code == 403
     client.app.state.config.api_key_rate_limit = 2
-    assert (await client.get("/api/public/v1/projects")).status_code == 429
+    limited = await client.get("/api/public/v1/projects")
+    assert limited.status_code == 429
+    assert 1 <= int(limited.headers["Retry-After"]) <= 60
     assert row.last_used_at is not None
     client.app.state.config.api_key_rate_limit = 100
     row.expires_at = now() - timedelta(seconds=1)
