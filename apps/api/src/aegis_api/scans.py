@@ -237,6 +237,13 @@ async def view(scan: Scan, db: DB) -> ScanView:
         .order_by(PolicyEvaluation.created_at.desc(), PolicyEvaluation.id.desc())
         .limit(1)
     )
+    # Internal correlation belongs to retained metadata, not the strict public
+    # trigger contract. Keep rejecting other unknown fields and client input.
+    public_trigger = {
+        key: value
+        for key, value in scan.trigger_metadata.items()
+        if key != "request_id"
+    }
     return ScanView(
         id=scan.id,
         state=scan.state,
@@ -246,7 +253,7 @@ async def view(scan: Scan, db: DB) -> ScanView:
         project=project.name if project else "Unavailable",
         project_id=target.project_id,
         initiator=name or "System",
-        trigger=Trigger.model_validate(scan.trigger_metadata),
+        trigger=Trigger.model_validate(public_trigger),
         created_at=scan.created_at,
         started_at=scan.started_at,
         finished_at=scan.finished_at,

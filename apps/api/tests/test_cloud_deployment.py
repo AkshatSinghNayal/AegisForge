@@ -1,4 +1,4 @@
-"""Deployment boundaries; written in Phase 18, execution deferred by the user."""
+"""Deployment boundary regressions; synthetic providers, no live cloud resources."""
 
 from uuid import uuid4
 

@@ -13,6 +13,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from aegis_api.settings import get_settings
 
 
+@pytest.fixture(autouse=True)
+def isolated_provider_circuits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Independent tests cannot inherit a previous test's process-wide outage."""
+    from aegis_api import resilience
+
+    monkeypatch.setattr(resilience, "circuits", resilience.Circuits())
+
+
+@pytest.fixture(autouse=True)
+def isolated_database_for_integration(request: pytest.FixtureRequest) -> None:
+    """Even service-only tests must never start coordinators on the saved DB."""
+    if request.node.get_closest_marker("integration"):
+        request.getfixturevalue("migrated_database")
+
+
 def migration_config() -> Config:
     return Config(str(Path(__file__).parents[1] / "alembic.ini"))
 

@@ -139,6 +139,26 @@ async def create(client, org, body, key=None):
 
 
 @pytest.mark.integration
+async def test_correlation_retained_but_not_client_assignable_or_public(
+    client, db, monkeypatch
+):
+    org, body = await prepared(client, monkeypatch)
+    forged = await create(
+        client, org, {**body, "trigger": {"request_id": str(uuid4())}}
+    )
+    assert forged.status_code == 422
+    response = await create(client, org, {**body, "trigger": {"branch": "synthetic"}})
+    assert response.status_code == 202, response.text
+    result = response.json()
+    assert result["trigger"]["branch"] == "synthetic"
+    assert "request_id" not in result["trigger"]
+    retained = await db.get(Scan, UUID(result["id"]))
+    assert retained.trigger_metadata["request_id"] == response.headers["X-Request-ID"]
+    detail = await client.get(f"/api/v1/scans/{result['id']}?organization_id={org}")
+    assert detail.status_code == 200 and detail.json()["trigger"] == result["trigger"]
+
+
+@pytest.mark.integration
 async def test_idempotency_quota_scope_and_cancel(client, db, monkeypatch):
     org, body = await prepared(client, monkeypatch)
     key = str(uuid4())

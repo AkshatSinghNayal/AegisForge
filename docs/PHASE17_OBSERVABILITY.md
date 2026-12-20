@@ -1,6 +1,6 @@
 # Phase 17 operations and reliability
 
-Implementation date: 2026-12-20. **Acceptance pending: the user explicitly deferred test execution.** This document describes code and operational contracts, not a successful runtime, load test, penetration test, or production deployment. Phase 16's image release gate remains open.
+Implementation date: 2026-12-20. Test execution was deferred at the initial checkpoint. The later user-authorized [automated local acceptance follow-up](AUTOMATED_ACCEPTANCE.md) ran the Phase 17 regressions within 488 passing non-integration and 189 passing PostgreSQL/Redis tests. **Full acceptance remains pending:** live scanner/cloud operation and production load behavior are unverified, and the container-image release gate still fails. This document is not a penetration-test, certification or deployment claim.
 
 ## Metrics and access
 

@@ -1,4 +1,16 @@
 services:
+  test-postgres:
+    extends:
+      file: docker-compose.yml
+      service: postgres
+    volumes: !reset []
+    tmpfs: [/var/lib/postgresql/data]
+  test-redis:
+    extends:
+      file: docker-compose.yml
+      service: redis
+    volumes: !reset []
+    tmpfs: [/data]
   api:
     image: aegisforge-api-test
     volumes: !reset []
@@ -6,3 +18,11 @@ services:
       dockerfile: apps/api/Dockerfile.test
     environment:
       AEGIS_PROFILE: test
+      AEGIS_DATABASE_URL: postgresql+asyncpg://aegis:${POSTGRES_PASSWORD:?Run make setup first}@test-postgres:5432/aegis
+      AEGIS_REDIS_URL: redis://:${REDIS_PASSWORD:?Run make setup first}@test-redis:6379/0
+      AEGIS_SMTP_HOST: ''
+      AEGIS_AI_PROVIDER: none
+      AEGIS_REPORT_STORAGE: local
+    depends_on: !override
+      test-postgres: { condition: service_healthy }
+      test-redis: { condition: service_healthy }

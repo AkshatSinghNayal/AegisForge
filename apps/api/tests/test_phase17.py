@@ -1,4 +1,4 @@
-"""Phase 17 regression cases. Execution deferred at the user's request."""
+"""Phase 17 local reliability and observability regression cases."""
 
 import asyncio
 import hashlib

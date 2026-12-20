@@ -1,4 +1,4 @@
-"""PostgreSQL/Redis Phase 17 coverage; intentionally not executed yet."""
+"""PostgreSQL/Redis Phase 17 reliability and tenant-bound query regressions."""
 
 from uuid import UUID
 

@@ -9,9 +9,12 @@ test('complete project, policy, authorized target, credential and archive setup'
   page,
 }) => {
   test.setTimeout(240000);
-  const inspect = async (name: string) => {
+  const inspect = async (name: string, heading: string) => {
     for (const width of [390, 768, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      await expect(
+        page.getByRole('heading', { level: 1, name: heading, exact: true }),
+      ).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -49,9 +52,9 @@ test('complete project, policy, authorized target, credential and archive setup'
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/getting-started/);
   await page.getByRole('link', { name: 'Projects', exact: true }).click();
-  await inspect('projects');
+  await inspect('projects', 'Projects');
   await page.getByRole('link', { name: 'Create project', exact: true }).click();
-  await inspect('project-new');
+  await inspect('project-new', 'Create project');
   await page.getByLabel('Project name', { exact: true }).fill('Synthetic API');
   await page.getByLabel('Slug', { exact: true }).fill('synthetic-api');
   await page
@@ -62,7 +65,7 @@ test('complete project, policy, authorized target, credential and archive setup'
     page.getByRole('heading', { name: 'Synthetic API', exact: true }),
   ).toBeVisible();
   const projectUrl = page.url();
-  await inspect('project-detail');
+  await inspect('project-detail', 'Synthetic API');
   await expect(
     page.getByText('No scans recorded. Start a scan from Scan history.'),
   ).toBeVisible();
@@ -71,12 +74,12 @@ test('complete project, policy, authorized target, credential and archive setup'
   await expect(
     page.getByRole('link', { name: 'Passive baseline', exact: true }),
   ).toBeVisible();
-  await inspect('policies');
+  await inspect('policies', 'Scan policies');
   await page.getByRole('link', { name: 'Create custom policy' }).click();
   await page
     .getByRole('combobox', { name: 'Mode', exact: true })
     .selectOption('active');
-  await inspect('policy-active-editor');
+  await inspect('policy-active-editor', 'Create custom policy');
   await page
     .getByRole('combobox', { name: 'Mode', exact: true })
     .selectOption('baseline');
@@ -96,7 +99,7 @@ test('complete project, policy, authorized target, credential and archive setup'
     page.getByRole('heading', { name: 'Scan policies', exact: true }),
   ).toBeVisible();
   await page.getByRole('link', { name: 'Targets', exact: true }).click();
-  await inspect('targets');
+  await inspect('targets', 'Targets');
   await page
     .getByRole('link', { name: 'Register target', exact: true })
     .click();
@@ -126,12 +129,12 @@ test('complete project, policy, authorized target, credential and archive setup'
         }),
       ),
     });
-  await inspect('wizard-basics');
+  await inspect('wizard-basics', 'Register target');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page
     .getByRole('combobox', { name: 'Policy version', exact: true })
     .selectOption({ label: 'Internal fixture passive · v1 · baseline' });
-  await inspect('wizard-scope');
+  await inspect('wizard-scope', 'Register target');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page
     .getByRole('combobox', { name: 'Authentication type', exact: true })
@@ -144,7 +147,7 @@ test('complete project, policy, authorized target, credential and archive setup'
     .fill(
       'I own and authorize tests against this disposable synthetic fixture.',
     );
-  await inspect('wizard-authentication');
+  await inspect('wizard-authentication', 'Register target');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('BROWSER-SECRET-CANARY')).toHaveCount(0);
   await page.getByRole('checkbox').check();
@@ -158,7 +161,7 @@ test('complete project, policy, authorized target, credential and archive setup'
       exact: true,
     }),
   ).toBeDisabled();
-  await inspect('wizard-failure');
+  await inspect('wizard-failure', 'Register target');
   await page.getByRole('button', { name: 'Edit setup', exact: true }).click();
   await page
     .getByLabel('Base URL', { exact: true })
@@ -175,7 +178,7 @@ test('complete project, policy, authorized target, credential and archive setup'
     .getByRole('button', { name: 'Validate URL and OpenAPI', exact: true })
     .click();
   await expect(page.getByRole('alert')).toContainText('OpenAPI valid.');
-  await inspect('wizard-review');
+  await inspect('wizard-review', 'Register target');
   await page
     .getByRole('button', { name: 'Authorize and register target', exact: true })
     .click();
@@ -186,7 +189,7 @@ test('complete project, policy, authorized target, credential and archive setup'
     page.getByText('OpenAPI: Sanitized document stored'),
   ).toBeVisible();
   await expect(page.getByText('BROWSER-SECRET-CANARY')).toHaveCount(0);
-  await inspect('target-detail');
+  await inspect('target-detail', 'Synthetic target');
   await page.screenshot({
     path: '/tmp/aegis-phase6-target.png',
     fullPage: true,
@@ -202,7 +205,7 @@ test('complete project, policy, authorized target, credential and archive setup'
   await expect(
     page.getByRole('button', { name: 'Save project', exact: true }),
   ).toBeVisible();
-  await inspect('project-settings');
+  await inspect('project-settings', 'Project settings');
   await page
     .getByRole('textbox', { name: 'Description', exact: true })
     .fill('Updated synthetic project');

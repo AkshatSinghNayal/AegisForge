@@ -125,7 +125,11 @@ test('real mock worker, live SSE replay, final gate and cancellation', async ({
   ).toBeVisible();
   await inspect('final-review');
   await page.getByRole('button', { name: 'Start scan', exact: true }).click();
-  await expect(page).toHaveURL(/\/app\/scans\/[a-f0-9-]+$/);
+  await expect(page).toHaveURL(
+    (url) =>
+      /\/app\/scans\/[a-f0-9-]+$/.test(url.pathname) &&
+      url.searchParams.get('organization') === org,
+  );
   await expect(
     page.getByText('DEMO · Simulated lifecycle', { exact: true }),
   ).toBeVisible();

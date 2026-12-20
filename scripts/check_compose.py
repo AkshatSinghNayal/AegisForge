@@ -76,3 +76,14 @@ assert demo["networks"]["fixture"]["internal"]
 assert not demo["services"]["training"].get("ports")
 assert set(demo["services"]["training"]["networks"]) == {"fixture"}
 print("Phase 8: worker, reaper, socket and vulnerable fixture isolation assertions passed")
+
+test = config("-f", "docker-compose.yml", "-f", "docker-compose.test.yml")["services"]
+for name, path in (("test-postgres", "/var/lib/postgresql/data"), ("test-redis", "/data")):
+    assert not test[name].get("volumes"), "Test storage must not use retained volumes"
+    assert path in test[name]["tmpfs"]
+    assert not test[name].get("ports")
+assert not test["api"].get("volumes")
+assert test["api"]["environment"]["AEGIS_PROFILE"] == "test"
+assert "@test-postgres:" in test["api"]["environment"]["AEGIS_DATABASE_URL"]
+assert "@test-redis:" in test["api"]["environment"]["AEGIS_REDIS_URL"]
+print("integration: dedicated temporary database/cache; no retained storage")

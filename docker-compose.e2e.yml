@@ -9,7 +9,15 @@ services:
       AEGIS_COOKIE_SECURE: false
       AEGIS_AUTH_RATE_LIMIT: 100
       AEGIS_SMTP_HOST: ''
+      AEGIS_ABUSE_AUTH_LIMIT: 200
+      AEGIS_ABUSE_GENERAL_LIMIT: 1000
+    tmpfs: ['/var/lib/aegis/reports:uid=10001,gid=10001,mode=0700']
     command:
       - sh
       - -c
-      - alembic upgrade head && uvicorn aegis_api.main:create_app --factory --host 0.0.0.0 --port 8000 --no-access-log
+      - alembic upgrade head && exec python -m aegis_api.serve
+  worker:
+    environment:
+      AEGIS_REDIS_URL: redis://:${REDIS_PASSWORD:?Run make setup first}@test-redis:6379/0
+    depends_on: !override
+      test-redis: { condition: service_healthy }

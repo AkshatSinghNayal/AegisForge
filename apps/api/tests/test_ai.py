@@ -339,6 +339,30 @@ async def test_valid_json_multibyte_output_exceeds_byte_budget(valid):
         validate_output(raw, {evidence_id})
 
 
+async def test_gemini_circuit_persists_across_requests_and_recovers(valid, monkeypatch):
+    from aegis_api import resilience
+
+    evidence_id, body = valid
+    clock = [10.0]
+    monkeypatch.setattr(resilience.time, "monotonic", lambda: clock[0])
+    resilience.circuits.threshold = 2
+    provider = GeminiAIProvider("synthetic-key", "gemini-2.5-flash")
+    transport = AsyncMock(side_effect=OSError("SECRET_CANARY"))
+    monkeypatch.setattr(provider, "_generate", transport)
+    monkeypatch.setattr("aegis_api.ai.asyncio.sleep", AsyncMock())
+    prompt = prepare(evidence_id, {"rule": "40018"})
+    for _ in range(2):
+        output, failure = await enrich(provider, prompt, {evidence_id})
+        assert output is None and failure == "provider_circuit_open"
+    assert transport.await_count == 2
+    clock[0] += 31
+    transport.side_effect = None
+    transport.return_value = json.dumps(body)
+    output, failure = await enrich(provider, prompt, {evidence_id})
+    assert output is not None and failure is None
+    assert transport.await_count == 3
+
+
 def test_redacted_documentation_url_remains_valid_guidance(valid):
     evidence_id, body = valid
     body["cwe_interpretation"] = "See https://cwe.mitre.org/data/definitions/693.html."

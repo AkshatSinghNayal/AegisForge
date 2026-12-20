@@ -273,7 +273,8 @@ async def test_snapshot_privacy_regeneration_download_and_tenant_denial(db, tmp_
         db=db,
     )
     response = await reporting.content(**params)
-    assert hashlib.sha256(response.body).hexdigest() == retained.content_hash
+    payload = b"".join([chunk async for chunk in response.body_iterator])
+    assert hashlib.sha256(payload).hexdigest() == retained.content_hash
     with pytest.raises(APIError):
         await reporting.content(**{**params, "expires": int(now().timestamp()) - 1})
     with pytest.raises(APIError):
