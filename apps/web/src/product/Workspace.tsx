@@ -1,7 +1,42 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { z } from 'zod';
-import { Button, Drawer, Input, Wordmark } from '@/ui';
+import {
+  Button,
+  Drawer,
+  Input,
+  Wordmark,
+  PageLoading,
+  PanelLoading,
+} from '@/ui';
+import {
+  BookOpen,
+  Compass,
+  FileText,
+  FolderKanban,
+  KeyRound,
+  LayoutDashboard,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  ScanLine,
+  ScrollText,
+  Settings,
+  ShieldAlert,
+  SlidersHorizontal,
+  Target,
+  Users,
+} from 'lucide-react';
 import {
   ApiError,
   bootstrap,
@@ -12,6 +47,8 @@ import {
 } from './client';
 import './product.css';
 import { PanelBoundary } from './PanelBoundary';
+import { OrganizationContext } from './organizationNavigation';
+import { WorkspaceNotFound } from './WorkspaceLink';
 const Configuration = lazy(() => import('./Configuration'));
 const Scans = lazy(() => import('./Scans'));
 const Findings = lazy(() => import('./Findings'));
@@ -19,6 +56,23 @@ const Policies = lazy(() => import('./Policies'));
 const Dashboard = lazy(() => import('./Dashboard'));
 const Registry = lazy(() => import('./Registry'));
 const Administration = lazy(() => import('./Administration'));
+const workspaceNavigation = [
+  { path: 'getting-started', label: 'Getting started', icon: Compass },
+  { path: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { path: 'projects', label: 'Projects', icon: FolderKanban },
+  { path: 'targets', label: 'Targets', icon: Target },
+  { path: 'scans', label: 'Scans', icon: ScanLine },
+  { path: 'findings', label: 'Findings', icon: ShieldAlert },
+  { path: 'gates', label: 'Policy gates', icon: SlidersHorizontal },
+  { path: 'policies', label: 'Scan policies', icon: ScrollText },
+  { path: 'reports', label: 'Reports', icon: FileText },
+  { path: 'integrations', label: 'Integrations', icon: Plug },
+  { path: 'api-keys', label: 'API Keys', icon: KeyRound },
+  { path: 'team', label: 'Team', icon: Users },
+  { path: 'audit-log', label: 'Audit Log', icon: ScrollText },
+  { path: 'admin', label: 'Admin', icon: SlidersHorizontal },
+  { path: 'settings', label: 'Settings', icon: Settings },
+] as const;
 const progressSchema = z.object({
   create_project: z.boolean(),
   register_target: z.boolean(),
@@ -72,6 +126,25 @@ export default function Workspace() {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const userId = me?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const section = workspaceNavigation.find(
+      (item) => location.pathname.split('/')[2] === item.path,
+    );
+    document.title = `${section?.label ?? 'Workspace'} | AegisForge`;
+    main.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [location.pathname, userId]);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const closeOnDesktop = () => {
+      if (media.matches) setOpen(false);
+    };
+    media.addEventListener('change', closeOnDesktop);
+    return () => media.removeEventListener('change', closeOnDesktop);
+  }, []);
   useEffect(() => {
     let active = true;
     void bootstrap()
@@ -112,61 +185,52 @@ export default function Workspace() {
       setError(e instanceof Error ? e.message : 'Unable to sign out.');
     }
   }
-  if (!me)
+  if (!me) {
+    if (!error) return <PageLoading title="Opening your workspace…" />;
     return (
-      <main className="lab-main">
-        <h1>{error ? 'Workspace unavailable' : 'Opening your workspace…'}</h1>
-        {error && (
-          <>
-            <p role="alert">{error}</p>
-            <Button onClick={() => window.location.reload()}>Retry</Button>
-          </>
-        )}
+      <main className="page-state">
+        <Wordmark />
+        <h1>Workspace unavailable</h1>
+        <p role="alert">{error}</p>
+        <Button onClick={() => window.location.reload()}>Retry</Button>
       </main>
     );
+  }
   const org = me.organizations.find((o) => o.id === organizationId);
   const navigation = (
     <>
       <nav aria-label="Workspace">
-        <NavLink
-          to={`/app/getting-started?organization=${organizationId}`}
-          onClick={() => setOpen(false)}
-        >
-          ◈ <span>Getting started</span>
-        </NavLink>
-        {[
-          'dashboard',
-          'projects',
-          'targets',
-          'scans',
-          'findings',
-          'reports',
-          'integrations',
-          'api-keys',
-          'team',
-          'audit-log',
-          'admin',
-          'settings',
-        ].map((path) => (
+        {workspaceNavigation.map(({ path, label, icon: Icon }) => (
           <NavLink
             key={path}
             to={`/app/${path}?organization=${organizationId}`}
+            title={collapsed ? label : undefined}
             onClick={() => setOpen(false)}
           >
-            {path
-              .split('-')
-              .map((word) =>
-                word === 'api' ? 'API' : word[0]?.toUpperCase() + word.slice(1),
-              )
-              .join(' ')}
+            <Icon size={18} className="workspace-nav-icon" aria-hidden="true" />
+            <span className="workspace-nav-label">{label}</span>
           </NavLink>
         ))}
       </nav>
       <div className="workspace-support">
-        <Link to="/docs">Documentation ↗</Link>
-        <Link to="/security">Support & security ↗</Link>
-        <Button variant="ghost" onClick={() => void signOut()}>
-          Sign out
+        <Link to="/docs" title={collapsed ? 'Documentation' : undefined}>
+          <BookOpen size={18} aria-hidden="true" />
+          <span className="sidebar-label">Documentation ↗</span>
+        </Link>
+        <Link
+          to="/security"
+          title={collapsed ? 'Support & security' : undefined}
+        >
+          <LifeBuoy size={18} aria-hidden="true" />
+          <span className="sidebar-label">Support & security ↗</span>
+        </Link>
+        <Button
+          variant="ghost"
+          title={collapsed ? 'Sign out' : undefined}
+          onClick={() => void signOut()}
+        >
+          <LogOut size={18} aria-hidden="true" />
+          <span className="sidebar-label">Sign out</span>
         </Button>
       </div>
     </>
@@ -186,7 +250,14 @@ export default function Workspace() {
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={() => setCollapsed(!collapsed)}
         >
-          {collapsed ? '→' : '← Collapse'}
+          {collapsed ? (
+            <PanelLeftOpen size={18} aria-hidden="true" />
+          ) : (
+            <>
+              <PanelLeftClose size={18} aria-hidden="true" />
+              <span>Collapse</span>
+            </>
+          )}
         </Button>
         {navigation}
       </aside>
@@ -196,9 +267,11 @@ export default function Workspace() {
             className="workspace-menu"
             variant="secondary"
             aria-label="Open sidebar"
+            aria-expanded={open}
+            aria-haspopup="dialog"
             onClick={() => setOpen(true)}
           >
-            ☰
+            <Menu size={20} aria-hidden="true" />
           </Button>
           <label>
             Organization
@@ -218,9 +291,11 @@ export default function Workspace() {
             </select>
           </label>
           <span className="badge">{org?.role ?? 'No membership'}</span>
-          <span>{me.display_name}</span>
+          <span className="workspace-user-name" title={me.display_name}>
+            {me.display_name}
+          </span>
         </header>
-        <main id="main" className="workspace-main">
+        <main id="main" ref={main} tabIndex={-1} className="workspace-main">
           <div className="workspace-breadcrumb" aria-label="Breadcrumb">
             <Link to={`/app/getting-started?organization=${organizationId}`}>
               Workspace
@@ -232,57 +307,114 @@ export default function Workspace() {
             </span>
           </div>
           {error && <p role="alert">{error}</p>}
-          {org && (
-            <div className="workspace-policy-links">
-              <Link to={`/app/gates?organization=${organizationId}`}>
-                Policy gates
-              </Link>{' '}
-              ·{' '}
-              <Link to={`/app/policies?organization=${organizationId}`}>
-                Scan policies
-              </Link>
-            </div>
-          )}
 
-          <PanelBoundary key={`${org?.id ?? ''}-${location.pathname}`}>
-            <Suspense fallback={<p role="status">Loading workspace panel…</p>}>
-              {org &&
-              ['/app/admin', '/app/audit-log'].includes(location.pathname) ? (
-                <Administration
-                  key={`${org.id}-${location.pathname}`}
-                  org={org.id}
-                  auditOnly={location.pathname === '/app/audit-log'}
-                />
-              ) : org && location.pathname === '/app/dashboard' ? (
-                <Dashboard key={org.id} org={org.id} />
-              ) : org &&
-                /^\/app\/(reports|integrations|api-keys|audit-log)$/.test(
-                  location.pathname,
-                ) ? (
-                <Registry
-                  key={`${org.id}-${location.pathname}-${location.search}`}
-                  org={org.id}
-                  kind={location.pathname.split('/')[2] || 'reports'}
-                />
-              ) : org && /^\/app\/(team|settings)$/.test(location.pathname) ? (
-                <>
-                  <h1>
-                    {location.pathname.endsWith('team') ? 'Team' : 'Settings'}
-                  </h1>
-                  <OrganizationSettings
-                    key={`settings-${org.id}-${location.pathname}`}
-                    section={
-                      location.pathname.endsWith('team') ? 'team' : 'settings'
-                    }
-                    me={me}
-                    organizationId={org.id}
-                    onRefresh={async () =>
-                      setMe(await request('/auth/me', meSchema))
-                    }
+          <OrganizationContext.Provider value={org?.id ?? ''}>
+            <PanelBoundary key={`${org?.id ?? ''}-${location.pathname}`}>
+              <Suspense fallback={<PanelLoading />}>
+                {org &&
+                ['/app/admin', '/app/audit-log'].includes(location.pathname) ? (
+                  <Administration
+                    key={`${org.id}-${location.pathname}`}
+                    org={org.id}
+                    auditOnly={location.pathname === '/app/audit-log'}
                   />
-                  {location.pathname.endsWith('settings') && (
+                ) : org && location.pathname === '/app/dashboard' ? (
+                  <Dashboard key={org.id} org={org.id} />
+                ) : org &&
+                  /^\/app\/(reports|integrations|api-keys|audit-log)$/.test(
+                    location.pathname,
+                  ) ? (
+                  <Registry
+                    key={`${org.id}-${location.pathname}-${location.search}`}
+                    org={org.id}
+                    kind={location.pathname.split('/')[2] || 'reports'}
+                  />
+                ) : org &&
+                  /^\/app\/(team|settings)$/.test(location.pathname) ? (
+                  <>
+                    <h1>
+                      {location.pathname.endsWith('team') ? 'Team' : 'Settings'}
+                    </h1>
+                    <OrganizationSettings
+                      key={`settings-${org.id}-${location.pathname}`}
+                      section={
+                        location.pathname.endsWith('team') ? 'team' : 'settings'
+                      }
+                      me={me}
+                      organizationId={org.id}
+                      onRefresh={async () =>
+                        setMe(await request('/auth/me', meSchema))
+                      }
+                    />
+                    {location.pathname.endsWith('settings') && (
+                      <section className="workspace-security">
+                        <h2>Session security</h2>
+                        <Button
+                          variant="secondary"
+                          onClick={() => void signOut(true)}
+                        >
+                          Revoke all sessions
+                        </Button>
+                      </section>
+                    )}
+                  </>
+                ) : org && location.pathname === '/app/gates' ? (
+                  <Policies key={org.id} org={org.id} role={org.role} />
+                ) : org && location.pathname === '/app/findings' ? (
+                  <Findings key={org.id} org={org.id} role={org.role} />
+                ) : org && /^\/app\/scans(?:\/|$)/.test(location.pathname) ? (
+                  <Scans key={org.id} org={org.id} role={org.role} />
+                ) : org &&
+                  /^\/app\/(projects|targets|policies)(?:\/|$)/.test(
+                    location.pathname,
+                  ) ? (
+                  <Configuration
+                    key={org.id}
+                    org={org.id}
+                    role={org.role}
+                    userId={me.id}
+                  />
+                ) : org &&
+                  !['/app', '/app/', '/app/getting-started'].includes(
+                    location.pathname,
+                  ) ? (
+                  <WorkspaceNotFound />
+                ) : (
+                  <>
+                    <p className="eyebrow">WORKSPACE / GETTING STARTED</p>
+                    <h1>A clear path to your first scan.</h1>
+                    <p className="muted">
+                      Set the scope. Gather evidence. Make informed decisions.
+                    </p>
+                    {!me.email_verified && (
+                      <p className="workspace-notice">
+                        Email verification is pending. Open the verification
+                        link sent to your email.
+                      </p>
+                    )}
+                    {org ? (
+                      <Onboarding key={org.id} organizationId={org.id} />
+                    ) : (
+                      <p>Create an organization below to begin.</p>
+                    )}
+                    <OrganizationSettings
+                      key={`settings-${organizationId}`}
+                      me={me}
+                      organizationId={organizationId}
+                      onRefresh={async () => {
+                        const result = await request('/auth/me', meSchema);
+                        setMe(result);
+                        if (
+                          !result.organizations.some(
+                            (o) => o.id === organizationId,
+                          )
+                        )
+                          setOrganizationId(result.organizations[0]?.id ?? '');
+                      }}
+                    />
                     <section className="workspace-security">
                       <h2>Session security</h2>
+                      <p>Sign out on every device, including this one.</p>
                       <Button
                         variant="secondary"
                         onClick={() => void signOut(true)}
@@ -290,71 +422,11 @@ export default function Workspace() {
                         Revoke all sessions
                       </Button>
                     </section>
-                  )}
-                </>
-              ) : org && location.pathname.startsWith('/app/gates') ? (
-                <Policies key={org.id} org={org.id} role={org.role} />
-              ) : org && location.pathname.startsWith('/app/findings') ? (
-                <Findings key={org.id} org={org.id} role={org.role} />
-              ) : org && location.pathname.startsWith('/app/scans') ? (
-                <Scans key={org.id} org={org.id} role={org.role} />
-              ) : org &&
-                /^\/app\/(projects|targets|policies)/.test(
-                  location.pathname,
-                ) ? (
-                <Configuration
-                  key={org.id}
-                  org={org.id}
-                  role={org.role}
-                  userId={me.id}
-                />
-              ) : (
-                <>
-                  <p className="eyebrow">WORKSPACE / GETTING STARTED</p>
-                  <h1>A clear path to your first scan.</h1>
-                  <p className="muted">
-                    Set the scope. Gather evidence. Make informed decisions.
-                  </p>
-                  {!me.email_verified && (
-                    <p className="workspace-notice">
-                      Email verification is pending. Open the verification link
-                      sent to your email.
-                    </p>
-                  )}
-                  {org ? (
-                    <Onboarding key={org.id} organizationId={org.id} />
-                  ) : (
-                    <p>Create an organization below to begin.</p>
-                  )}
-                  <OrganizationSettings
-                    key={`settings-${organizationId}`}
-                    me={me}
-                    organizationId={organizationId}
-                    onRefresh={async () => {
-                      const result = await request('/auth/me', meSchema);
-                      setMe(result);
-                      if (
-                        !result.organizations.some(
-                          (o) => o.id === organizationId,
-                        )
-                      )
-                        setOrganizationId(result.organizations[0]?.id ?? '');
-                    }}
-                  />
-                  <section className="workspace-security">
-                    <h2>Session security</h2>
-                    <p>Sign out on every device, including this one.</p>
-                    <Button
-                      variant="secondary"
-                      onClick={() => void signOut(true)}
-                    >
-                      Revoke all sessions
-                    </Button>
-                  </section>
-                </>
-              )}
-            </Suspense>
-          </PanelBoundary>
+                  </>
+                )}
+              </Suspense>
+            </PanelBoundary>
+          </OrganizationContext.Provider>
         </main>
       </div>
       <Drawer

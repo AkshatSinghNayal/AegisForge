@@ -4,7 +4,13 @@ Current phase: **Phase 18 — hybrid deployment configuration checkpoint (2026-1
 
 The user selected Vercel + Render + private S3 + an isolated scanner VM, confirmed **Programmer.Space**, and chose platform-provided domains. Prepared root Render/Vercel profiles, AWS Terraform/storage/IAM/optional VM/CloudWatch, standalone scanner Compose, authenticated edge client-IP resolution, provider URL mapping, serialized explicit migrations, S3 evidence persistence/version-aware retention, exact-commit approval-gated release CI, deployment-boundary tests and the [production runbook](PRODUCTION_RUNBOOK.md). Automatic deployments and scanner activation remain disabled. No resources or public login were created.
 
-Application tests remain explicitly deferred, and Phase 16's last recorded container-image release gate remains unresolved. This checkpoint is not phase acceptance, permission to bypass gates, or proof of cloud operation. See [actual Phase 18 commands and limitations](TEST_REPORT.md#phase-18-deployment-configuration-checkpoint--2026-12-20). Phase 19 has not started.
+Phase 18 backend/cloud acceptance remains deferred, and Phase 16's last recorded container-image release gate remains unresolved. The later frontend follow-up has separate verification below. This checkpoint is not phase acceptance, permission to bypass gates, or proof of cloud operation. See [actual Phase 18 commands and limitations](TEST_REPORT.md#phase-18-deployment-configuration-checkpoint--2026-12-20). Phase 19 has not started.
+
+## Frontend consistency follow-up — 2026-12-20
+
+The user requested a page-wide typography, spacing, responsive-layout and usability correction while preserving colors. Shared product/public styles, account form order, accessible responsive navigation, loading/error/404 states and selected-organization navigation are corrected. Added browser coverage for every route family at 390, 768, 1280 and 1440px plus enlarged text and keyboard interactions. See [scope, corrections and limitations](FRONTEND_REVIEW.md) and [actual results](TEST_REPORT.md). This is a frontend follow-up, not Phase 19 or a clearance of the release blockers below.
+
+Verification passed: **51 frontend unit/component tests and 79 browser tests**, with **7 opt-in real-backend journeys skipped**. ESLint, strict TypeScript, formatting and production build passed. All 53 reviewed routes passed layout/axe checks at each of the four widths, with additional finding-tab/wizard, keyboard and 200% text checks. Eight screenshot baselines were deliberately updated and inspected. Backend/cloud acceptance and the retained security release blockers are unchanged.
 
 ## Retained Phase 16 security verdict
 

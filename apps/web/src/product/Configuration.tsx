@@ -1,7 +1,9 @@
+import { useWorkspaceNavigate as useNavigate } from './organizationNavigation';
+import { WorkspaceLink as Link, WorkspaceNotFound } from './WorkspaceLink';
 import { usePagedOptions } from './usePagedOptions';
 import { MoreOptions } from './PagedOptions';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { Route, Routes, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { Button, Input } from '@/ui';
 import { request } from './client';
@@ -143,6 +145,7 @@ export default function Configuration(ctx: Context) {
         <Route path="policies" element={<PolicyList {...ctx} />} />
         <Route path="policies/new" element={<PolicyEditor {...ctx} />} />
         <Route path="policies/:id" element={<PolicyDetail {...ctx} />} />
+        <Route path="*" element={<WorkspaceNotFound />} />
       </Routes>
     </div>
   );

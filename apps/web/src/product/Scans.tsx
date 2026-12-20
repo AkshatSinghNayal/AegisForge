@@ -1,14 +1,9 @@
+import { useWorkspaceNavigate as useNavigate } from './organizationNavigation';
+import { WorkspaceLink as Link, WorkspaceNotFound } from './WorkspaceLink';
 import { usePagedOptions } from './usePagedOptions';
 import { MoreOptions } from './PagedOptions';
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  Link,
-  Route,
-  Routes,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router-dom';
+import { Route, Routes, useParams, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { Button, Input } from '@/ui';
 import { policySchema, targetSchema } from './configurationModels';
@@ -634,6 +629,7 @@ export default function Scans(props: { org: string; role: string }) {
           path="scans/:scanId"
           element={<LiveScan key={location.pathname} {...props} />}
         />
+        <Route path="*" element={<WorkspaceNotFound />} />
       </Routes>
     </div>
   );

@@ -21,26 +21,26 @@ const content = {
       ],
       [
         'Implementation status',
-        'This release is a public project website and health scaffold. Scanner isolation, account management, evidence storage and policy enforcement are future implementation work. No certification or operational security guarantee is claimed.',
+        'The application includes account management, authorized scan workflows, evidence review and versioned policies. Deployment readiness depends on operator setup, provider configuration and release checks. No certification or operational security guarantee is claimed.',
       ],
     ],
   },
   privacy: {
     title: 'Privacy, with a clear scope.',
     intro:
-      'This notice describes the public AegisForge project website, not a deployed scanning service.',
+      'This project notice describes the public website and application data boundaries. Operators must review deployment-specific processing before offering a hosted service.',
     sections: [
       [
         'Data you provide',
-        'The public site has no account registration, scan submission or payment form. Documentation search runs locally in your browser and is not sent to an API.',
+        'Account and workspace forms submit identity, organization and authorized-target information to the application API. Documentation search runs locally in your browser. There is no payment or checkout form.',
       ],
       [
         'Browser and hosting data',
         'The site does not add marketing analytics or tracking cookies. A hosting provider may process ordinary request metadata such as IP address and user agent under its own policies. Deployment-specific details must be reviewed before public operation.',
       ],
       [
-        'Future scan data',
-        'Planned services require explicit retention rules, access controls and redaction for scan artifacts. This website does not collect those artifacts. Do not send secrets through a disclosure email.',
+        'Scan data',
+        'Configured scan services retain evidence under organization access controls and retention settings. Routine views use redacted derivatives; restricted originals require encrypted storage. Do not send secrets through a disclosure email.',
       ],
       [
         'Questions and updates',
@@ -55,7 +55,7 @@ const content = {
     sections: [
       [
         'Permitted use',
-        'Read the documentation and explore the illustrative interfaces. Any future scanning must be limited to systems you own or are explicitly authorized to test.',
+        'Read the documentation and explore the illustrative interfaces. Scanning must be limited to systems you own or are explicitly authorized to test.',
       ],
       [
         'Project availability',
@@ -86,7 +86,7 @@ export default function Legal() {
         title={key[0]!.toUpperCase() + key.slice(1)}
         description={page.intro}
       />
-      <p className="eyebrow">AEGISFORGE / {key} · UPDATED SEPTEMBER 2026</p>
+      <p className="eyebrow">AEGISFORGE / {key} · UPDATED DECEMBER 2026</p>
       <h1>{page.title}</h1>
       <p className="m-lead">{page.intro}</p>
       {page.sections.map(([title, text]) => (

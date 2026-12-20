@@ -62,7 +62,7 @@ export default function Docs() {
       <article>
         {doc ? (
           <>
-            <p className="eyebrow">GUIDES / PROJECT RELEASE</p>
+            <p className="eyebrow">GUIDES / AEGISFORGE</p>
             <h1>{doc.title}</h1>
             <p className="m-lead">{doc.text}</p>
             <h2>
@@ -88,8 +88,8 @@ export default function Docs() {
               <em>Build with intent.</em>
             </h1>
             <p className="m-lead">
-              Practical guides to the current scaffold and the boundaries of the
-              planned platform.
+              Practical guides to workspace setup, authorized scanning, evidence
+              review and release policies.
             </p>
             <div className="docs-cards">
               {matches.map((d) => (

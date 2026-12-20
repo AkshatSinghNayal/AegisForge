@@ -7,6 +7,7 @@ import {
   useParams,
 } from 'react-router-dom';
 import { App } from '@/App';
+import { Wordmark } from '@/ui';
 const Auth = lazy(() => import('@/product/Auth'));
 const Workspace = lazy(() => import('@/product/Workspace'));
 const UiLab = import.meta.env.DEV ? lazy(() => import('@/dev/UiLab')) : null;
@@ -32,7 +33,20 @@ function AdminAlias() {
 export function RootRoutes() {
   return (
     <Routes>
-      <Route path="/auth/:action" element={<Auth />} />
+      {[
+        'sign-in',
+        'sign-up',
+        'forgot-password',
+        'reset-password',
+        'verify-email',
+        'accept-invite',
+      ].map((action) => (
+        <Route
+          key={action}
+          path={`/auth/${action}`}
+          element={<Auth key={action} />}
+        />
+      ))}
       <Route path="/admin/:section" element={<AdminAlias />} />
       <Route path="/app/*" element={<Workspace />} />
       <Route path="/status" element={<App />} />
@@ -60,8 +74,14 @@ export function RootRoutes() {
       <Route
         path="*"
         element={
-          <main className="lab-main">
+          <main className="page-state">
+            <Wordmark />
+            <p className="eyebrow">404 / PAGE NOT FOUND</p>
             <h1>Page not found</h1>
+            <p className="muted">
+              This link may have changed. Head back home or open your workspace
+              to continue.
+            </p>
             <a className="button secondary" href="/">
               AegisForge home
             </a>

@@ -1,4 +1,15 @@
-# AegisForge design system v0.2
+# AegisForge design system v0.3
+
+The December 2026 frontend follow-up applies these primitives to the implemented public, account and workspace pages. The Phase 2 laboratory description below is historical context. See [frontend review](FRONTEND_REVIEW.md) for scope and verification limits.
+
+## Product layout contract
+
+- Keep existing palette tokens. Use the local/system sans stack consistently; do not add remote font requests. Workspace body text is 15px with 1.6 line height, public body text 16px with 1.65 line height. User text resizing remains available.
+- Workspace h1 uses one fluid 28–36px scale, including nested panels, with 1.25 line height. Public hero headings retain their larger scale and safe wrapping. Labels and controls must not depend on fixed text heights.
+- Forms use grid gaps without additional field margins. Keep control targets at least 44px, allow labels/buttons to wrap, and use 16px mobile input text. Wide data tables scroll within their region rather than squeeze text into narrow columns.
+- The workspace uses a 15.5rem sidebar (5rem collapsed), with independently scrolling navigation and retained accessible labels/icons. Below 1024px it becomes a modal drawer. Account pages place forms before the introduction below 801px; public navigation uses its mobile menu below 801px.
+- Use `PageLoading` for full route/session loading, `PanelLoading` for lazy workspace panels and useful error/404 states. Keep one h1 per settled page and move focus to the workspace main region on route changes.
+- Workspace links and imperative navigation carry the resolved organization through `WorkspaceLink` and `useWorkspaceNavigate`. Preserve query filters and fragments; public/external destinations are not rewritten. This convenience never replaces server authorization.
 
 Phase 2 is a frontend laboratory, not an operational product. Run `pnpm --filter @aegisforge/web dev` and visit `/dev/ui` and `/dev/motion`. Both modules are lazy imported behind Vite's compile-time `import.meta.env.DEV`; production builds omit the lab modules and render Page not found at both URLs. The health utility remains functional at `/status`; Phase 3 now owns `/`. No new environment variables, backend features, authorization claims or domain data are introduced.
 

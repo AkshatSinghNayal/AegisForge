@@ -128,14 +128,14 @@ export const docs = [
     title: 'Create a workspace',
     text: 'Create an account at /auth/sign-up, then sign in to your organization workspace. For local development, start the services and apply migrations first.',
     code: 'python3 scripts/setup_env.py\nmake dev\nmake migrate',
-    note: 'Run these commands from the repository after installing the toolchain listed in README. Docker Engine must be running. The current executable backend exposes health checks only; it does not run scans.',
+    note: 'Run these commands from the repository after installing the toolchain listed in README. Docker Engine must be running. An administrator must configure the scanner and any external providers before use. Register a target and record current authorization before starting a scan.',
   },
   {
     slug: 'architecture',
     title: 'Architecture',
-    text: 'The public React site is separate from the authenticated application. The planned FastAPI control plane queues isolated worker jobs; ZAP observations feed separate evidence, guidance and policy records.',
+    text: 'The public React site is separate from the authenticated application. The FastAPI control plane queues isolated worker jobs; ZAP observations feed separate evidence, guidance and policy records.',
     code: 'Authorized target → isolated ZAP worker\nZAP → restricted artifacts → redacted observations\nRedacted evidence → advisory Gemini analysis\nEvidence + completeness + policy version → gate',
-    note: 'Organization and project authorization are enforced by the API. The scanner runner and policy engine remain planned capabilities.',
+    note: 'Organization and project authorization are enforced by the API. Worker isolation, evidence provenance and versioned policy keep scan execution separate from review and release decisions.',
   },
   {
     slug: 'authorization',
@@ -154,7 +154,7 @@ export const docs = [
   {
     slug: 'integrations',
     title: 'Integration guide',
-    text: 'The integration roadmap connects release checks, notifications, storage and analysis. No integration is connected by this marketing site.',
+    text: 'Configure release checks and notification destinations in your authenticated workspace. Provider credentials and administrator approval are required; visiting this site does not connect a provider.',
     code: 'GitHub Actions → required policy check\nSlack / email / webhooks → sanitized notifications\nS3 → private artifact storage\nGemini → advisory enrichment\nZAP → authoritative observations',
     note: 'Use least-privilege credentials and verified destinations. GitHub branch protection must require the check. Never include secrets or sensitive response bodies in notifications.',
   },

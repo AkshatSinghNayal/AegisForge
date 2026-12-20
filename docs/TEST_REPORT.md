@@ -1,3 +1,53 @@
+# Frontend consistency follow-up — 2026-12-20
+
+**PASS for the requested frontend follow-up.** Scope is the user's typography, layout and usability follow-up, preserving the palette. This is not Phase 19, backend/cloud acceptance or deployment approval. See [findings and corrections](FRONTEND_REVIEW.md).
+
+## Commands and evidence
+
+Commands run from the repository root with the installed Node runtime on PATH. Browser commands required approved escalation to launch Chromium/listen on local test ports.
+
+| Command/check                                                                                                                                    | Actual result                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter @aegisforge/web lint`                                                                                                             | PASS: ESLint.                                                                                                                                                                               |
+| `pnpm --filter @aegisforge/web typecheck`                                                                                                        | PASS: strict TypeScript.                                                                                                                                                                    |
+| `pnpm --filter @aegisforge/web test`                                                                                                             | PASS: 14 files, 51 unit/component tests, including three new organization-navigation regressions.                                                                                           |
+| `pnpm --filter @aegisforge/web exec playwright test frontend-production.spec.ts --project production --workers 2 --reporter=line`                | PASS before the final small table/brand refinements: 10 tests, including 53 routes at each of four widths (212 route/axe/layout checks), keyboard navigation and three enlarged-text cases. |
+| Targeted dashboard/lab/finding-step/health browser run (exact command below)                                                                     | PASS: 24 tests, including all four additional finding-tab and wizard-step journeys. Eight dashboard/lab baselines refreshed and inspected.                                                  |
+| `pnpm --filter @aegisforge/web exec playwright test dashboard.spec.ts --project production --grep 'as owner' --update-snapshots --reporter=line` | PASS: one owner dashboard journey; affected mobile baseline refreshed and inspected.                                                                                                        |
+| `pnpm --filter @aegisforge/web exec playwright test --workers 2 --reporter=line`                                                                 | PASS: 79 passed, 7 real-backend journeys skipped, exit 0 (7.8 minutes). Includes all 14 new frontend review cases and the reviewed baselines.                                               |
+| Production build (`tsc --noEmit && vite build && node scripts/seo.mjs`)                                                                          | PASS as the configured browser suite's `pnpm build` prerequisite.                                                                                                                           |
+| Prettier check of frontend source, changed browser tests and review documentation                                                                | PASS; final report formatting checked separately.                                                                                                                                           |
+| Palette comparison against Git HEAD                                                                                                              | PASS: all `--color-*` tokens unchanged; no added or removed hex colors in shared, public or product stylesheets.                                                                            |
+| `git diff --check`                                                                                                                               | PASS; repeated before commit.                                                                                                                                                               |
+
+Exact targeted command:
+
+```sh
+pnpm --filter @aegisforge/web exec playwright test dashboard.spec.ts labs.spec.ts frontend-production.spec.ts health.spec.ts --grep 'dashboard and|fits|modal traps|motion runs|finding tabs|health root' --update-snapshots --workers 2 --reporter=line
+```
+
+## Visual and interaction review
+
+Reviewed route contact sheets at **390, 768, 1280 and 1440px**, with readable crops of account forms, application navigation, integrations, documentation and the enlarged-text sidebar. Inspected the eight refreshed dashboard/laboratory baselines in segmented images. The route sweeps check all public pages, account flows, workspace lists/details/forms, status and unknown-route states. Additional journeys open the Evidence/AI Guidance/History/Policy tabs and walk the target/scan setup steps through review without submitting a scan or target registration.
+
+Corrected actual findings include inconsistent nested heading sizes, doubled form gaps, mobile account forms buried below introductory copy, inaccessible collapsed navigation, short-viewport/sidebar clipping, organization context lost on navigation, unsupported finding links, narrow/200%-text documentation overlap, compressed table labels and low-contrast button-link hover. Read-only review fixtures reject unexpected mutations and unknown requests; expected email-link errors and failed/incomplete demo scans stay explicit.
+
+## Earlier failures and recovery
+
+Initial checks exposed the layout defects above and screenshot differences expected from the requested typography changes. The initial standalone status component tests failed when a router link was added outside a Router; a native home link restored compatibility and the subsequent 51-test runs passed. The text-collision checker was corrected to ignore closed disclosures and duplicate ellipsis fragments, and has a positive-control regression for real overlap.
+
+One combined check run and one initial full-browser attempt terminated with exit 143; neither is counted as a passing suite. An interrupted browser run left local preview ports occupied. Only the confirmed test-server processes from this review were stopped before rerunning. No Docker volumes or application data were removed. Missing-email-link warnings were made explicit assertions rather than suppressing all errors. Final results above supersede earlier failed/interrupted attempts.
+
+## Not tested / retained limits
+
+The public scrolling-scope test visited `/status` without an API process and logged a readiness-proxy connection refusal. This did not fail the frontend suite and does not establish backend readiness.
+
+Seven real-backend journeys are opt-in through `AEGIS_E2E_AUTH=1`; they are not enabled for this frontend fixture review. No backend unit/integration/security suite, live ZAP/AI/email/GitHub/cloud integration, signed-download authorization exercise, deployment, load/performance benchmark, Firefox/WebKit, physical-device or screen-reader audit was performed. Browser fixture checks verify frontend behavior only; axe is not accessibility certification. The Phase 16 container-image gate and deferred Phase 17/18 backend/cloud acceptance remain unresolved.
+
+Changed file groups: shared/product/public CSS; account/workspace/status/routing/loading components; workspace navigation consumers and organization helper; browser fixtures/layout tests/health keyboard test; organization helper tests; eight intentional screenshot baselines; README, decisions, design system, phase status, this report and [FRONTEND_REVIEW](FRONTEND_REVIEW.md). No new environment settings or runtime dependencies.
+
+---
+
 # Phase 18 deployment configuration checkpoint — 2026-12-20
 
 **IN PROGRESS — application tests deferred; no production deployment or acceptance.** The user confirmed Render workspace **Programmer.Space** and platform-provided domains for the previously chosen Vercel/Render/private S3/separate scanner VM architecture. The Phase 16 image release gate remains unresolved; this phase did not rerun a vulnerability audit or clear it. Phase 17's deferred acceptance remains outstanding. No Phase 19 work began.

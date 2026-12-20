@@ -13,7 +13,7 @@ const titles: Record<string, string> = {
 };
 export default function Auth() {
   const location = useLocation();
-  const kind = location.pathname.split('/').pop() ?? 'sign-in';
+  const kind = location.pathname.split('/').pop()?.toLowerCase() ?? 'sign-in';
   const navigate = useNavigate();
   const [token] = useState(() => {
     const value =
@@ -77,24 +77,12 @@ export default function Auth() {
   }
   return (
     <main className="identity-page">
-      <section className="identity-story">
-        <Link to="/" aria-label="AegisForge home">
+      <section className="identity-form">
+        <Link className="identity-brand" to="/" aria-label="AegisForge home">
           <Wordmark />
         </Link>
-        <p className="eyebrow">YOUR SECURITY WORKSPACE</p>
-        <h1>
-          Ship boldly.
-          <br />
-          <span>Verify deliberately.</span>
-        </h1>
-        <p>
-          Bring your team, projects, and security evidence into one clear view.
-        </p>
-        <Link to="/docs/authorization">Built around authorized testing ↗</Link>
-      </section>
-      <section className="identity-form">
         <p className="eyebrow">AEGISFORGE / ACCOUNT</p>
-        <h2>{titles[kind]}</h2>
+        <h1>{titles[kind]}</h1>
         <form key={kind} onSubmit={(e) => void submit(e)}>
           {['sign-in', 'sign-up', 'forgot-password', 'accept-invite'].includes(
             kind,
@@ -178,6 +166,21 @@ export default function Auth() {
           <Link to="/auth/sign-up">Create an account</Link>
           <Link to="/auth/forgot-password">Forgot password?</Link>
         </div>
+      </section>
+      <section className="identity-story">
+        <Link to="/" aria-label="AegisForge home">
+          <Wordmark />
+        </Link>
+        <p className="eyebrow">YOUR SECURITY WORKSPACE</p>
+        <h2>
+          Ship boldly.
+          <br />
+          <span>Verify deliberately.</span>
+        </h2>
+        <p>
+          Bring your team, projects, and security evidence into one clear view.
+        </p>
+        <Link to="/docs/authorization">Built around authorized testing ↗</Link>
       </section>
     </main>
   );

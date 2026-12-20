@@ -34,8 +34,8 @@ export default function Pages() {
           <h2>Know the boundary.</h2>
           <p>{feature.safety}</p>
           <p>
-            This is a product architecture preview. Scan execution and connected
-            integrations are not available in this release.
+            Scan availability depends on organization controls and configured
+            providers. Confirm your authorization before starting.
           </p>
           <Link to="/security">Read the security model →</Link>
         </section>
@@ -63,7 +63,7 @@ export default function Pages() {
           <CTA />
         </section>
         <section id="architecture" className="m-container m-section">
-          <p className="eyebrow">ARCHITECTURE / PLANNED SYSTEM</p>
+          <p className="eyebrow">ARCHITECTURE / EVIDENCE & CONTROL</p>
           <h2>Separation you can reason about.</h2>
           <div className="architecture-flow">
             {[
@@ -96,8 +96,9 @@ export default function Pages() {
             ))}
           </div>
           <p className="m-muted">
-            This release provides the public site and service-health scaffold.
-            Domain services and enforcement remain planned.
+            Projects, targets, findings, policies and reports share an
+            organization-scoped workspace. An administrator configures scan
+            engines and external providers.
           </p>
         </section>
         <section className="m-container m-section">
@@ -157,9 +158,9 @@ export default function Pages() {
             'Team / Research',
             'Plan a shared workflow',
             [
-              'Proposed organization workspaces',
-              'Proposed versioned policy reviews',
-              'Proposed report and integration workflows',
+              'Organization workspaces',
+              'Versioned policy reviews',
+              'Report and integration workflows',
             ],
           ],
         ].map(([title, desc, items]) => (
@@ -190,8 +191,9 @@ export default function Pages() {
         <details>
           <summary>Can I run a security scan today?</summary>
           <p>
-            The current scaffold exposes service health. Scanning requires later
-            implementation of authorization, isolation and evidence services.
+            Your administrator must configure a scanner and enable scanning.
+            Then register an authorized target, choose a policy and confirm the
+            scope. No hosted scanning service is promised by this site.
           </p>
         </details>
       </section>

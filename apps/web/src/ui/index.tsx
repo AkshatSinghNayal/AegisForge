@@ -31,6 +31,28 @@ export function Wordmark() {
     </span>
   );
 }
+export function PageLoading({
+  title = 'Loading AegisForge…',
+}: {
+  title?: string;
+}) {
+  return (
+    <main className="page-state" aria-busy="true">
+      <Wordmark />
+      <h1 role="status">{title}</h1>
+      <p className="muted">Your workspace will be ready in a moment.</p>
+    </main>
+  );
+}
+
+export function PanelLoading() {
+  return (
+    <div className="panel-loading" role="status" aria-busy="true">
+      <p>Loading workspace panel…</p>
+      <div className="skeleton" aria-hidden="true" />
+    </div>
+  );
+}
 export function Button({
   className = '',
   variant = 'primary',

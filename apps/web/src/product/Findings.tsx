@@ -1,5 +1,6 @@
+import { WorkspaceLink as Link } from './WorkspaceLink';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { exportCSV } from './analyticsModels';
 import { Button } from '@/ui';

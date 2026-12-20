@@ -1,7 +1,7 @@
+import { WorkspaceLink as Link } from './WorkspaceLink';
 import { usePagedOptions } from './usePagedOptions';
 import { MoreOptions } from './PagedOptions';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { Button } from '@/ui';
 import { messageSchema, request } from './client';
@@ -162,7 +162,7 @@ function Result({ result }: { result: z.infer<typeof resultSchema> }) {
           <ul>
             {m.finding_ids.map((id) => (
               <li key={id}>
-                <Link to={`/app/findings/${id}`}>Finding {id}</Link>
+                <Link to={`/app/findings?finding=${id}`}>Finding {id}</Link>
               </li>
             ))}
           </ul>

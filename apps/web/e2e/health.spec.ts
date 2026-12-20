@@ -19,6 +19,10 @@ test('health root and keyboard refresh reflect dependency failure', async ({
   available = false;
   await page.keyboard.press('Tab');
   await expect(
+    page.getByRole('link', { name: 'AegisForge home' }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
     page.getByRole('button', { name: 'Refresh status' }),
   ).toBeFocused();
   await page.keyboard.press('Enter');

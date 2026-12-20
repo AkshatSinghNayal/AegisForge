@@ -1,5 +1,5 @@
+import { WorkspaceLink as Link } from './WorkspaceLink';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { Button } from '@/ui';
 import { request } from './client';

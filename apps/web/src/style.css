@@ -12,7 +12,9 @@
   --color-accent-ink: #10281b;
   --color-ember: #ffb080;
   --color-danger: #ff9caa;
-  --font-sans: 'Inter', 'Segoe UI', sans-serif;
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
   --font-mono: 'SFMono-Regular', Consolas, monospace;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -49,6 +51,8 @@
 body {
   margin: 0;
   min-width: 320px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
 }
 button,
 input,
@@ -73,7 +77,7 @@ a {
   color: inherit;
   text-decoration: none;
 }
-a:hover {
+a:not(.button):hover {
   color: var(--color-accent);
 }
 :focus-visible {
@@ -83,6 +87,7 @@ a:hover {
 h1,
 h2,
 h3,
+h4,
 p {
   margin: 0;
 }
@@ -90,17 +95,23 @@ h1 {
   font-size: clamp(2.25rem, 4.2vw, 4.25rem);
   font-weight: 550;
   letter-spacing: -0.055em;
-  line-height: 1.08;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 h2 {
   font-size: var(--text-lg);
   font-weight: 550;
   letter-spacing: -0.025em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 h3 {
   font-size: var(--text-lg);
   font-weight: 550;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 p {
   line-height: 1.7;
@@ -144,6 +155,10 @@ svg {
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
   transition:
     background var(--motion-fast),
     color var(--motion-fast);
@@ -375,7 +390,9 @@ input:not([type='checkbox'], [type='radio']),
 textarea,
 select {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
+  line-height: 1.5;
   background: var(--color-canvas);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -410,6 +427,7 @@ input[aria-invalid='true'] {
   accent-color: var(--color-accent);
 }
 fieldset {
+  min-inline-size: 0;
   border: 0;
   padding: 0;
   margin: 16px 0 0;
@@ -421,6 +439,9 @@ legend {
   display: inline-flex;
   align-items: center;
   padding: 5px 9px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
   font: 11px/1.5 var(--font-mono);
   border: 1px solid var(--color-border);
   border-radius: 5px;
@@ -1019,4 +1040,63 @@ dialog.drawer {
   display: flex;
   align-items: center;
   min-height: 44px;
+}
+
+/* Shared loading/error pages retain readable layout while route chunks load. */
+.page-state {
+  width: min(100%, 44rem);
+  min-height: 70dvh;
+  margin-inline: auto;
+  padding: clamp(2rem, 8vw, 6rem) 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.page-state h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+}
+.page-state p {
+  max-width: 60ch;
+}
+.page-state .wordmark {
+  margin-bottom: 1rem;
+}
+.panel-loading {
+  display: grid;
+  gap: 1rem;
+  padding-block: 1.5rem;
+}
+.panel-loading .skeleton {
+  height: 8rem;
+}
+.panel-error {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: 1.5rem;
+  border: 1px solid var(--color-subtle);
+  border-radius: var(--radius-md);
+}
+@media (max-width: 767px) {
+  input:not([type='checkbox'], [type='radio']),
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+}
+.dialog-inner > .row:first-child {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.dialog-inner > .row:first-child h2 {
+  min-width: 0;
+  flex: 1;
+}
+.dialog-inner > .row:first-child button {
+  flex-shrink: 0;
 }
